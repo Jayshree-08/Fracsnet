@@ -1,0 +1,97 @@
+import React, { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ShieldCheck } from 'lucide-react';
+import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+
+export const LoginPage: React.FC = () => {
+  const { setTokenAndUser, refreshDashboard } = useAuth();
+  const navigate = useNavigate();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await api.login({ email, password });
+      setTokenAndUser(res.access_token, res.user);
+      if (res.user.company_id) {
+        await refreshDashboard();
+        navigate('/dashboard');
+      } else {
+        navigate('/onboarding');
+      }
+    } catch (err: any) {
+      setError(err.message || 'Sign in failed.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[#F8F6F1] px-4">
+      <div className="w-full max-w-md rounded-2xl border border-[#DCE1D5] bg-white p-8 shadow-sm">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#3B4A2B] text-white">
+            <ShieldCheck className="h-5 w-5" />
+          </div>
+          <span className="text-lg font-bold text-[#2B3620]">FRACSNET</span>
+        </div>
+
+        <h1 className="mt-6 text-2xl font-bold text-[#1F241D]">Sign in to your account</h1>
+        <p className="mt-1 text-sm text-[#5B6355]">
+          Access your company due diligence data room and readiness assessment.
+        </p>
+
+        {error && (
+          <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-[#3B4A2B]">Work Email</label>
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="founder@company.com"
+              className="mt-1.5 w-full rounded-lg border border-[#D4DCC9] bg-[#F8F6F1] px-3.5 py-2.5 text-sm focus:border-[#4B5D38] focus:bg-white focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#3B4A2B]">Password</label>
+            <input
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••"
+              className="mt-1.5 w-full rounded-lg border border-[#D4DCC9] bg-[#F8F6F1] px-3.5 py-2.5 text-sm focus:border-[#4B5D38] focus:bg-white focus:outline-none"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full rounded-lg bg-[#3B4A2B] py-2.5 text-sm font-semibold text-white transition hover:bg-[#2B3620] disabled:opacity-50 cursor-pointer"
+          >
+            {loading ? 'Signing in...' : 'Sign In'}
+          </button>
+        </form>
+
+        <p className="mt-6 text-center text-xs text-[#5B6355]">
+          New to FRACSNET?{' '}
+          <Link to="/register" className="font-semibold text-[#3B4A2B] hover:underline">
+            Create an account
+          </Link>
+        </p>
+      </div>
+    </div>
+  );
+};

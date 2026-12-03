@@ -1,0 +1,194 @@
+import re
+from typing import Dict, List
+from sqlalchemy.orm import Session
+
+from ..models import (
+    Answer,
+    Assessment,
+    Document,
+    ExtractedEvidence,
+    GapFinding,
+    Question,
+    Questionnaire,
+)
+
+
+class ValidationAndGapAgent:
+    """
+    Agent 3: Validates answer statuses, checks mandatory completeness, flags expired
+    documents, low-confidence AI answers, missing documents, and conflicting numerical evidence.
+    """
+
+    def run_validation(self, db: Session, assessment: Assessment) -> List[GapFinding]:
+        questionnaire = (
+            db.query(Questionnaire)
+            .filter(Questionnaire.assessment_id == assessment.id)
+            .first()
+        )
+        if not questionnaire:
+            return []
+
+        questions = (
+            db.query(Question)
+            .filter(Question.questionnaire_id == questionnaire.id)
+            .all()
+        )
+        docs = (
+            db.query(Document)
+            .filter(Document.company_id == assessment.company_id)
+            .all()
+        )
+
+        # Clear previous open findings for clean recalculation
+        db.query(GapFinding).filter(GapFinding.assessment_id == assessment.id).delete()
+        db.flush()
+
+        findings: List[GapFinding] = []
+
+        # 1. Expired document checks
+        for d in docs:
+            if d.is_expired:
+                findings.append(
+                    GapFinding(
+                        assessment_id=assessment.id,
+                        category="Document Hygiene",
+                        gap_type="Expired Document",
+                        severity="High",
+                        requirement_type="Mandatory",
+                        title=f"Potentially outdated or expired document: {d.filename}",
+                        what_is_missing=f"{d.filename} appears to reference older dates ({d.document_date or 'unspecified'}) or expired status.",
+                        why_it_matters="Buyers and investors require current-period filings, active policies, and up-to-date valuations.",
+                        required_document=f"Updated version of {d.filename}",
+                        recommended_resolution="Replace the outdated file in Document Center with the current fiscal year or active policy document.",
+                    )
+                )
+
+        # 2. Question-level validation
+        for q in questions:
+            if not q.applicable:
+                q.status = "Non-applicable"
+                continue
+
+            ans = db.query(Answer).filter(Answer.question_id == q.id).first()
+            evs = db.query(ExtractedEvidence).filter(ExtractedEvidence.question_id == q.id).all()
+
+            # Check conflicting evidence across multiple documents for the same question
+            if len(evs) >= 2:
+                conflict_note = self._detect_numeric_conflict(evs)
+                if conflict_note:
+                    findings.append(
+                        GapFinding(
+                            assessment_id=assessment.id,
+                            question_id=q.id,
+                            question_code=q.question_code,
+                            category=q.category,
+                            gap_type="Conflicting Evidence",
+                            severity="High",
+                            requirement_type=q.requirement_type,
+                            title=f"Potential discrepancy across documents for {q.question_code}",
+                            what_is_missing=conflict_note,
+                            why_it_matters="Conflicting figures or statements between uploaded documents trigger immediate diligence red flags.",
+                            required_document=", ".join(q.expected_documents or ["Reconciled schedule"]),
+                            recommended_resolution="Review the cited documents in Questionnaire and upload a reconciled authoritative statement.",
+                        )
+                    )
+
+            if ans and ans.verification_status in ("Verified", "Manual") and ans.answer_text and len(ans.answer_text.strip()) >= 15:
+                q.status = "Answered"
+                # Check if verified manual answer still lacks supporting document when mandatory
+                if q.requirement_type == "Mandatory" and not evs and not ans.source_document_id:
+                    findings.append(
+                        GapFinding(
+                            assessment_id=assessment.id,
+                            question_id=q.id,
+                            question_code=q.question_code,
+                            category=q.category,
+                            gap_type="Missing Document",
+                            severity="Medium" if q.importance != "Critical" else "High",
+                            requirement_type=q.requirement_type,
+                            title=f"Supporting document missing for {q.question_code}",
+                            what_is_missing=f"Answer is entered manually, but no supporting document is attached for: {q.text}",
+                            why_it_matters="Counterparties verify written assertions against primary source documents in the data room.",
+                            required_document=", ".join(q.expected_documents or ["Supporting document"]),
+                            recommended_resolution=f"Upload {', '.join(q.expected_documents or ['supporting documentation'])} in Document Center.",
+                        )
+                    )
+            elif ans and ans.verification_status == "Pending Verification":
+                q.status = "Needs Review"
+                if ans.ai_confidence < 0.72 or q.importance in ("Critical", "High"):
+                    gap_type = "Low Confidence" if ans.ai_confidence < 0.72 else "Incomplete Answer"
+                    findings.append(
+                        GapFinding(
+                            assessment_id=assessment.id,
+                            question_id=q.id,
+                            question_code=q.question_code,
+                            category=q.category,
+                            gap_type=gap_type,
+                            severity="High" if q.importance == "Critical" else "Medium",
+                            requirement_type=q.requirement_type,
+                            title=f"Verify AI-extracted answer for {q.question_code} ({int(ans.ai_confidence * 100)}% confidence)",
+                            what_is_missing=f"AI located evidence in {ans.source_document_name or 'uploaded file'}, awaiting human verification.",
+                            why_it_matters="Unverified AI extractions do not count as confirmed diligence representations.",
+                            required_document=", ".join(q.expected_documents or []),
+                            recommended_resolution=f"Inspect the cited snippet in Questionnaire for {q.question_code}, edit if needed, and click Approve.",
+                        )
+                    )
+            else:
+                # Unanswered or Rejected
+                if q.requirement_type == "Mandatory":
+                    q.status = "Critical Missing"
+                    findings.append(
+                        GapFinding(
+                            assessment_id=assessment.id,
+                            question_id=q.id,
+                            question_code=q.question_code,
+                            category=q.category,
+                            gap_type="Critical Missing",
+                            severity="Critical" if q.importance == "Critical" else "High",
+                            requirement_type="Mandatory",
+                            title=f"Mandatory requirement missing: {q.question_code}",
+                            what_is_missing=q.text,
+                            why_it_matters=q.description,
+                            required_document=", ".join(q.expected_documents or ["Supporting documentation"]),
+                            recommended_resolution=f"Upload {', '.join(q.expected_documents or ['required evidence'])} or provide a verified response in Questionnaire.",
+                        )
+                    )
+                else:
+                    q.status = "Pending"
+                    findings.append(
+                        GapFinding(
+                            assessment_id=assessment.id,
+                            question_id=q.id,
+                            question_code=q.question_code,
+                            category=q.category,
+                            gap_type="Missing Document",
+                            severity="Medium" if q.importance == "High" else "Low",
+                            requirement_type="Recommended",
+                            title=f"Recommended item pending: {q.question_code}",
+                            what_is_missing=q.text,
+                            why_it_matters=q.description,
+                            required_document=", ".join(q.expected_documents or ["Supporting documentation"]),
+                            recommended_resolution=f"Provide documentation ({', '.join(q.expected_documents or [])}) or mark Non-applicable with justification if irrelevant.",
+                        )
+                    )
+
+        for f in findings:
+            db.add(f)
+        db.commit()
+        return findings
+
+    def _detect_numeric_conflict(self, evidences: List[ExtractedEvidence]) -> str:
+        # Compare distinct currency/large numbers across different documents for same question
+        doc_numbers: Dict[int, set] = {}
+        for ev in evidences:
+            nums = set(re.findall(r"(?:\$|£|€)\s?\d[\d,\.]*[kKmMbB]?", ev.snippet))
+            if nums:
+                doc_numbers.setdefault(ev.document_id, set()).update(nums)
+        if len(doc_numbers) >= 2:
+            sets = list(doc_numbers.values())
+            if sets[0] and sets[1] and sets[0].isdisjoint(sets[1]):
+                return (
+                    f"Different monetary figures detected across uploaded documents "
+                    f"({', '.join(sorted(sets[0])[:2])} vs {', '.join(sorted(sets[1])[:2])})."
+                )
+        return ""
