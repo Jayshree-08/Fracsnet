@@ -12,15 +12,16 @@ import {
   XCircle,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { ChatMarkdown } from '../components/ChatMarkdown';
 import { useAuth } from '../context/AuthContext';
 import type { ChatConversation, ChatMessage } from '../types';
 
 const SUGGESTED_CARDS = [
-  'Analyze my current readiness.',
+  'What is my potential valuation and true value?',
+  'Check what level of document data is needed.',
+  'What will the transaction journey cost?',
+  'How should we deploy funding?',
   'Find my critical gaps.',
-  'Explain my financial assessment.',
-  'Show pending documents.',
-  'Help me prepare for fundraising.',
 ];
 
 export const AssistantPage: React.FC = () => {
@@ -211,7 +212,7 @@ export const AssistantPage: React.FC = () => {
                     : 'border border-[#DCE1D5] bg-white text-[#1F241D]'
                 }`}
               >
-                <div className="whitespace-pre-wrap">{m.content}</div>
+                <ChatMarkdown content={m.content} isUser={m.role === 'user'} />
 
                 {m.citations && m.citations.length > 0 && (
                   <div className="mt-3 space-y-1.5 border-t border-[#ECEFE7] pt-2.5">

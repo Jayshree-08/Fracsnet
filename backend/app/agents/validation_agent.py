@@ -45,7 +45,7 @@ class ValidationAndGapAgent:
 
         findings: List[GapFinding] = []
 
-        # 1. Expired document checks
+        # 1. Expired & Substantiation Depth document checks
         for d in docs:
             if d.is_expired:
                 findings.append(
@@ -60,6 +60,21 @@ class ValidationAndGapAgent:
                         why_it_matters="Buyers and investors require current-period filings, active policies, and up-to-date valuations.",
                         required_document=f"Updated version of {d.filename}",
                         recommended_resolution="Replace the outdated file in Document Center with the current fiscal year or active policy document.",
+                    )
+                )
+            if d.processing_status == "Processed" and d.substantiation_level in ("Summary-Only", "Insufficient"):
+                findings.append(
+                    GapFinding(
+                        assessment_id=assessment.id,
+                        category="Document Hygiene",
+                        gap_type="Incomplete Answer",
+                        severity="Medium",
+                        requirement_type="Recommended",
+                        title=f"Primary substantiation needed for {d.filename} ({d.substantiation_level})",
+                        what_is_missing=d.depth_notes or "Document is a high-level summary without full primary tables or schedules.",
+                        why_it_matters="Investors and acquirers require primary signed agreements, multi-year financial tables, and official tax/regulatory filings rather than narrative summaries alone.",
+                        required_document=f"Primary source backup for {d.detected_doc_type or d.filename}",
+                        recommended_resolution="Upload full primary schedules (XLSX/PDF statements, signed contracts, or official tax transcripts) alongside summaries.",
                     )
                 )
 

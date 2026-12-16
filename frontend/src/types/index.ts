@@ -38,6 +38,11 @@ export interface Assessment {
   status: string;
   previous_score?: number | null;
   current_score: number;
+  target_raise_amount?: number | null;
+  expected_valuation?: number | null;
+  is_fundraising_frozen?: boolean;
+  freeze_reason?: string | null;
+  funding_use_plan?: Record<string, number>;
   created_at: string;
   updated_at: string;
 }
@@ -150,6 +155,11 @@ export interface DocumentItem {
   page_count: number;
   is_expired: boolean;
   document_date?: string | null;
+  substantiation_level?: string;
+  depth_score?: number;
+  depth_notes?: string | null;
+  word_count?: number;
+  extracted_metrics?: Record<string, any>;
   uploaded_at: string;
   processed_at?: string | null;
 }

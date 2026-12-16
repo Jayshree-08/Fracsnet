@@ -88,8 +88,21 @@ class AssessmentOut(BaseModel):
     status: str
     previous_score: Optional[float] = None
     current_score: float
+    target_raise_amount: Optional[float] = None
+    expected_valuation: Optional[float] = None
+    is_fundraising_frozen: bool = False
+    freeze_reason: Optional[str] = None
+    funding_use_plan: Dict[str, Any] = {}
     created_at: datetime
     updated_at: datetime
+
+
+class FundingPlanUpdate(BaseModel):
+    target_raise_amount: Optional[float] = Field(default=None, ge=0)
+    expected_valuation: Optional[float] = Field(default=None, ge=0)
+    is_fundraising_frozen: bool = False
+    freeze_reason: Optional[str] = None
+    funding_use_plan: Dict[str, float] = {}
 
 
 class ActivityLogOut(BaseModel):
@@ -203,6 +216,11 @@ class DocumentOut(BaseModel):
     page_count: int
     is_expired: bool
     document_date: Optional[str] = None
+    substantiation_level: str = "Pending"
+    depth_score: float = 0.0
+    depth_notes: Optional[str] = None
+    word_count: int = 0
+    extracted_metrics: Dict[str, Any] = {}
     uploaded_at: datetime
     processed_at: Optional[datetime] = None
 

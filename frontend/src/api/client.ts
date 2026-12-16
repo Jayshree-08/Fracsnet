@@ -82,6 +82,11 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(body),
     }),
+  approveAllAiAnswers: () =>
+    request<{ approved_count: number; updated_score: number }>(
+      '/api/questionnaires/approve-all-ai',
+      { method: 'POST' }
+    ),
 
   // Documents
   uploadDocuments: (files: File[], category: string, autoAnalyze = true) => {
@@ -92,7 +97,7 @@ export const api = {
     return request<any[]>('/api/documents/upload', { method: 'POST', body: fd });
   },
   listDocuments: () => request<any[]>('/api/documents'),
-  getMissingDocuments: () => request<{ missing_documents: any[] }>('/api/documents/missing'),
+  getMissingDocuments: () => request<{ missing_documents: any[]; document_intelligence?: any }>('/api/documents/missing'),
   getDocumentDetail: (docId: number) => request<any>(`/api/documents/${docId}`),
   analyzeDocument: (docId: number) =>
     request<any>(`/api/documents/${docId}/analyze`, { method: 'POST' }),
@@ -121,6 +126,12 @@ export const api = {
     request<any>(`/api/assessment/recommendations/${recId}`, {
       method: 'PATCH',
       body: JSON.stringify({ status }),
+    }),
+  getDealIntelligence: () => request<any>('/api/assessment/deal-intelligence'),
+  updateFundingPlan: (body: Record<string, unknown>) =>
+    request<any>('/api/assessment/funding-plan', {
+      method: 'PUT',
+      body: JSON.stringify(body),
     }),
 
   // Experts

@@ -266,3 +266,49 @@ def update_question_answer(
     )
     db.refresh(q)
     return QuestionOut.model_validate(q)
+
+
+@router.post("/approve-all-ai")
+def approve_all_ai_answers(
+    current_user: User = Depends(require_company_user),
+    db: Session = Depends(get_db),
+):
+    company, assessment = _get_active_company_assessment(db, current_user.company_id)
+    questionnaire = (
+        db.query(Questionnaire)
+        .filter(Questionnaire.assessment_id == assessment.id)
+        .first()
+    )
+    if not questionnaire:
+        raise HTTPException(status_code=404, detail="Questionnaire not found.")
+
+    questions = (
+        db.query(Question)
+        .filter(
+            Question.questionnaire_id == questionnaire.id,
+            Question.applicable == True,
+            Question.status == "Needs Review",
+        )
+        .all()
+    )
+    approved_count = 0
+    for q in questions:
+        ans = db.query(Answer).filter(Answer.question_id == q.id).first()
+        if not ans:
+            continue
+        if not ans.answer_text and ans.ai_generated_answer:
+            ans.answer_text = ans.ai_generated_answer
+        if ans.answer_text and len(ans.answer_text.strip()) >= 5:
+            ans.verification_status = "Verified"
+            approved_count += 1
+
+    db.commit()
+    score = orchestrator.recalculate_assessment(db, assessment)
+    log_activity(
+        db,
+        company_id=company.id,
+        assessment_id=assessment.id,
+        event_type="bulk_answers_verified",
+        description=f"Verified {approved_count} AI-extracted answer(s). Readiness score is now {score.overall_score}%.",
+    )
+    return {"approved_count": approved_count, "updated_score": score.overall_score}

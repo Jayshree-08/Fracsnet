@@ -12,6 +12,7 @@ import {
   LogOut,
   Menu,
   ShieldCheck,
+  TrendingUp,
   Users,
   X,
 } from 'lucide-react';
@@ -26,6 +27,7 @@ const NAV_ITEMS = [
   { to: '/gaps', label: 'Gap Analysis', icon: AlertTriangle },
   { to: '/score', label: 'Readiness Score', icon: Gauge },
   { to: '/recommendations', label: 'Action Roadmap', icon: CheckSquare },
+  { to: '/deal-hub', label: 'Deal & Valuation', icon: TrendingUp },
   { to: '/experts', label: 'Experts & CAs', icon: Users },
   { to: '/assistant', label: 'FRACS AI', icon: Bot },
 ];

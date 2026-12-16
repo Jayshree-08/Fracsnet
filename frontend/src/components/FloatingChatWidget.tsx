@@ -15,12 +15,13 @@ import {
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import type { ChatConversation, ChatMessage } from '../types';
+import { ChatMarkdown } from './ChatMarkdown';
 
 const SUGGESTED_PROMPTS = [
-  'Analyze my current readiness.',
-  'Find my critical gaps.',
-  'Show pending documents.',
-  'What should I do first to improve my readiness?',
+  'What is my potential valuation and true value?',
+  'Check what level of document data is needed.',
+  'How much will the fundraising process cost?',
+  'Find my critical gaps and next actions.',
 ];
 
 export const FloatingChatWidget: React.FC = () => {
@@ -161,7 +162,7 @@ export const FloatingChatWidget: React.FC = () => {
                       : 'border border-[#E1E6DA] bg-white text-[#1F241D]'
                   }`}
                 >
-                  <div className="whitespace-pre-wrap">{m.content}</div>
+                  <ChatMarkdown content={m.content} isUser={m.role === 'user'} />
 
                   {m.citations && m.citations.length > 0 && (
                     <div className="mt-2 space-y-1 border-t border-[#ECEFE7] pt-2">

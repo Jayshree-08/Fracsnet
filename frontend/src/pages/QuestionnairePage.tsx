@@ -32,6 +32,7 @@ export const QuestionnairePage: React.FC = () => {
   const [questionnaire, setQuestionnaire] = useState<Questionnaire | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [approvingAll, setApprovingAll] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
 
   // Filters
@@ -149,11 +150,41 @@ export const QuestionnairePage: React.FC = () => {
 
   const questions = questionnaire?.questions || [];
 
+  const handleApproveAllAi = async () => {
+    const nrCount = questions.filter((q) => q.status === 'Needs Review').length;
+    if (nrCount === 0) return;
+    if (!confirm(`Verify and approve all ${nrCount} AI-extracted answers?`)) return;
+    setApprovingAll(true);
+    try {
+      await api.approveAllAiAnswers();
+      await loadQuestionnaire();
+      await refreshDashboard();
+    } catch (e: any) {
+      alert(e.message || 'Failed to approve answers.');
+    } finally {
+      setApprovingAll(false);
+    }
+  };
+
+  const statusCounts = useMemo(() => {
+    return {
+      answered: questions.filter((q) => q.status === 'Answered').length,
+      needsReview: questions.filter((q) => q.status === 'Needs Review').length,
+      stillRequired: questions.filter(
+        (q) => q.status === 'Pending' || q.status === 'Critical Missing'
+      ).length,
+    };
+  }, [questions]);
+
   const filtered = useMemo(() => {
     return questions.filter((q) => {
       if (selectedCategory !== 'All Categories' && q.category !== selectedCategory) return false;
       if (priorityFilter !== 'All' && q.importance !== priorityFilter) return false;
-      if (statusFilter !== 'All' && q.status !== statusFilter) return false;
+      if (statusFilter === 'Still Required') {
+        if (q.status !== 'Pending' && q.status !== 'Critical Missing') return false;
+      } else if (statusFilter !== 'All' && q.status !== statusFilter) {
+        return false;
+      }
       if (mandatoryOnly && q.requirement_type !== 'Mandatory') return false;
       if (search.trim()) {
         const s = search.toLowerCase();
@@ -233,6 +264,48 @@ export const QuestionnairePage: React.FC = () => {
               style={{ width: `${completionPct}%` }}
             />
           </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => setStatusFilter('Answered')}
+                className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+              >
+                Verified (Answered): {statusCounts.answered}
+              </button>
+              <button
+                type="button"
+                onClick={() => setStatusFilter('Needs Review')}
+                className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 font-semibold text-amber-800 hover:bg-amber-100 cursor-pointer"
+              >
+                AI-Answered (Needs Review): {statusCounts.needsReview}
+              </button>
+              <button
+                type="button"
+                onClick={() => setStatusFilter('Still Required')}
+                className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 font-semibold text-red-800 hover:bg-red-100 cursor-pointer"
+              >
+                Still Required (Unanswered): {statusCounts.stillRequired}
+              </button>
+            </div>
+
+            {statusCounts.needsReview > 0 && (
+              <button
+                type="button"
+                onClick={handleApproveAllAi}
+                disabled={approvingAll}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
+              >
+                <Check className="h-3.5 w-3.5" />
+                <span>
+                  {approvingAll
+                    ? 'Approving...'
+                    : `Approve All AI Answers (${statusCounts.needsReview})`}
+                </span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -284,8 +357,9 @@ export const QuestionnairePage: React.FC = () => {
             className="rounded-lg border border-[#D4DCC9] bg-[#F8F6F1] px-3 py-2 text-xs focus:border-[#4B5D38] focus:outline-none"
           >
             <option value="All">All Statuses</option>
-            <option value="Answered">Answered</option>
-            <option value="Needs Review">Needs Review</option>
+            <option value="Still Required">Still Required (Pending / Missing)</option>
+            <option value="Needs Review">AI-Answered (Needs Review)</option>
+            <option value="Answered">Verified (Answered)</option>
             <option value="Critical Missing">Critical Missing</option>
             <option value="Pending">Pending</option>
             <option value="Non-applicable">Non-applicable</option>

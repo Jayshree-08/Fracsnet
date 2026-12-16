@@ -14,6 +14,7 @@ from ..models import (
     Recommendation,
     Score,
 )
+from .deal_intelligence_agent import deal_intelligence_agent
 from .llm_provider import get_llm_provider
 from .orchestrator import orchestrator
 
@@ -353,6 +354,84 @@ class FracsAIAgent:
                     + (f"**{profile.country} Context:** {q.country_context}\n" if q.country_context else "")
                     + f"\n{ans_line}",
                     [{"label": "View in Questionnaire", "path": "/questionnaire"}],
+                )
+
+        # 2.5 Valuation, True Value, Funding Use, Costs & Document Depth Intelligence
+        if any(
+            k in msg_lower
+            for k in [
+                "valuation", "true value", "worth", "multiple", "2x", "runrate", "run rate",
+                "cost", "charge", "fee", "journey", "process",
+                "how much doc", "level of data", "data needed", "real check", "substantiat",
+                "use this funding", "funding plan", "freeze",
+            ]
+        ):
+            intel = deal_intelligence_agent.analyze(db, company, assessment)
+            sym = intel["currency_symbol"]
+            val = intel["valuation"]
+            doc_i = intel["document_intelligence"]
+            costs = intel["transaction_costs"]
+            fj = intel["funding_journey"]
+
+            if any(k in msg_lower for k in ["valuation", "true value", "worth", "multiple", "2x", "runrate", "run rate"]):
+                return (
+                    mode_banner
+                    + f"### Valuation & True Value Analysis for {company.name}\n"
+                    f"- **Revenue / Run-Rate Basis:** {sym}{val['annual_revenue_basis']:,.0f} *({val['revenue_source']})*\n"
+                    f"- **Industry Benchmark Range:** {val['industry_multiple_range']} (adjusted factor: `{val['readiness_adjustment_factor']}x`)\n"
+                    f"- **Conservative Floor:** {sym}{val['conservative_floor']:,.0f}\n"
+                    f"- **True Risk-Adjusted Value:** **{sym}{val['true_risk_adjusted_value']:,.0f}**\n"
+                    f"- **Full Readiness / 2x Upside Potential:** **{sym}{val['full_readiness_value']:,.0f} – {sym}{val['upside_2x_potential']:,.0f}**\n\n"
+                    f"**Valuation Stance:** {val['stance']}\n"
+                    f"{val['stance_reason']}\n\n"
+                    f"*{val['disclaimer']}*",
+                    [{"label": "Open Deal & Valuation Hub", "path": "/deal-hub"}],
+                )
+
+            if any(k in msg_lower for k in ["cost", "charge", "fee", "journey", "process"]):
+                stage_lines = [
+                    f"- **{s['stage']}** ({s['timeline_weeks']}): {sym}{s['estimated_cost_low']:,.0f}–{sym}{s['estimated_cost_high']:,.0f} — {s['activities']}"
+                    for s in costs["stages"]
+                ]
+                return (
+                    mode_banner
+                    + f"### End-to-End Transaction Journey & Estimated Costs ({assessment.transaction_purpose})\n"
+                    f"- **Estimated Total Cost:** **{sym}{costs['total_estimated_cost_low']:,.0f} – {sym}{costs['total_estimated_cost_high']:,.0f}**\n"
+                    f"- **Estimated Timeline:** {costs['estimated_total_timeline']}\n\n"
+                    + "\n".join(stage_lines)
+                    + f"\n\n*{costs['note']}*",
+                    [{"label": "View Full Cost Breakdown", "path": "/deal-hub"}],
+                )
+
+            if any(k in msg_lower for k in ["how much doc", "level of data", "data needed", "real check", "substantiat"]):
+                reqs = "\n".join(f"- {r}" for r in doc_i["level_requirements"])
+                return (
+                    mode_banner
+                    + f"### Document Depth & Data Sufficiency Check\n"
+                    f"- **Required Data Level:** {doc_i['required_data_level']}\n"
+                    f"- **Uploaded Files:** {doc_i['uploaded_count']} ({doc_i['substantiated_count']} Substantiated, {doc_i['summary_only_count']} Summary-Only, Avg Depth: {doc_i['average_depth_score']}/100)\n"
+                    f"- **Remaining Evidence Needed:** {doc_i['questions_needing_evidence']} question(s) / {doc_i['remaining_missing_document_items']} document item(s)\n"
+                    f"- **Verdict:** {doc_i['verdict']}\n\n"
+                    f"**What Level of Data Is Required:**\n{reqs}",
+                    [{"label": "Go to Document Center", "path": "/documents"}, {"label": "Deal & Valuation Hub", "path": "/deal-hub"}],
+                )
+
+            if any(k in msg_lower for k in ["use this funding", "funding plan", "freeze"]):
+                alloc = "\n".join(
+                    f"- **{k}:** {v}% ({sym}{fj['allocated_amounts'].get(k, 0):,.0f})"
+                    for k, v in fj["funding_use_plan"].items()
+                )
+                return (
+                    mode_banner
+                    + f"### Funding Plan & Freeze Recovery ({sym}{fj['target_raise_amount']:,.0f} Target Raise)\n"
+                    f"- **Status / Context:** {fj['freeze_reason']}\n\n"
+                    f"**Planned Capital Allocation:**\n{alloc}\n\n"
+                    "**Assessment → Raise → Value Increase Trajectory:**\n"
+                    + "\n".join(
+                        f"- {t['stage']}: {t['readiness_pct']}% readiness · {sym}{t['estimated_value']:,.0f}"
+                        for t in fj["trajectory"]
+                    ),
+                    [{"label": "Edit Funding Plan", "path": "/deal-hub"}],
                 )
 
         # 3. Document Q&A / summarization / revenue / liabilities / page lookup

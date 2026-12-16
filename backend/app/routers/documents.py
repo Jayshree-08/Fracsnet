@@ -4,6 +4,7 @@ from typing import List
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
+from ..agents.deal_intelligence_agent import deal_intelligence_agent
 from ..agents.orchestrator import orchestrator
 from ..auth import require_company_user
 from ..config import get_settings
@@ -11,6 +12,7 @@ from ..database import get_db
 from ..models import (
     Answer,
     Assessment,
+    Company,
     Document,
     ExtractedEvidence,
     Question,
@@ -158,7 +160,13 @@ def list_missing_documents(
                     "importance": q.importance,
                 }
             )
-    return {"missing_documents": missing}
+    company = db.query(Company).filter(Company.id == current_user.company_id).first()
+    docs = db.query(Document).filter(Document.company_id == current_user.company_id).all()
+    all_qs = db.query(Question).filter(Question.questionnaire_id == questionnaire.id).all()
+    doc_intel = deal_intelligence_agent._build_doc_level_intelligence(
+        docs, all_qs, company.profile if company else None, assessment
+    )
+    return {"missing_documents": missing, "document_intelligence": doc_intel}
 
 
 @router.get("/{doc_id}", response_model=DocumentDetailOut)

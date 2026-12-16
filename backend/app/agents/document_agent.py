@@ -163,6 +163,164 @@ class DocumentIntelligenceAgent:
 
         return best_type, is_expired, doc_date or ""
 
+    def _parse_money_token(self, raw_num: str, suffix: str) -> float:
+        val = float(raw_num.replace(",", ""))
+        s = (suffix or "").lower()
+        if s == "k":
+            val *= 1_000
+        elif s == "m":
+            val *= 1_000_000
+        elif s == "b":
+            val *= 1_000_000_000
+        return round(val, 2)
+
+    def extract_financial_metrics(self, full_text: str, llm=None) -> Dict:
+        """
+        Extract grounded financial figures (revenue/ARR, EBITDA, debt, margin, runway) directly from text.
+        When Live LLM Mode is active, enriches regex extraction with structured LLM JSON extraction
+        for real-world statements using non-standard terminology (e.g. Turnover, Borrowings, Net Sales).
+        """
+        metrics: Dict = {}
+        if not full_text:
+            return metrics
+
+        metrics["currency"] = "GBP" if "£" in full_text and "$" not in full_text else "USD"
+
+        rev_patterns = [
+            r"(?:annual recurring revenue|arr|annual revenue|total revenue|net sales|turnover|total sales|revenue)[^$\£€\n]{0,45}(?:\$|£|€)\s?(\d[\d,\.]*)\s*([kKmMbB])?",
+            r"(?:\$|£|€)\s?(\d[\d,\.]*)\s*([kKmMbB])?\s*(?:arr|annual recurring revenue|turnover|revenue)",
+        ]
+        for pat in rev_patterns:
+            m = re.search(pat, full_text, re.IGNORECASE)
+            if m:
+                metrics["annual_revenue"] = self._parse_money_token(m.group(1), m.group(2))
+                break
+
+        def_rev = re.search(
+            r"deferred revenue[^$\£€\n]{0,35}(?:\$|£|€)\s?(\d[\d,\.]*)\s*([kKmMbB])?",
+            full_text,
+            re.IGNORECASE,
+        )
+        if def_rev:
+            metrics["deferred_revenue"] = self._parse_money_token(def_rev.group(1), def_rev.group(2))
+
+        debt_m = re.search(
+            r"(?:outstanding debt|total borrowings|borrowings|bank loan|debt|credit facility|venture loan|loan)[^$\£€\n]{0,45}(?:\$|£|€)\s?(\d[\d,\.]*)\s*([kKmMbB])?",
+            full_text,
+            re.IGNORECASE,
+        )
+        if debt_m:
+            metrics["debt"] = self._parse_money_token(debt_m.group(1), debt_m.group(2))
+
+        ebitda_m = re.search(
+            r"(?:ebitda|operating profit)[^$\£€\n]{0,40}(?:\$|£|€)\s?(\d[\d,\.]*)\s*([kKmMbB])?",
+            full_text,
+            re.IGNORECASE,
+        )
+        if ebitda_m:
+            metrics["ebitda"] = self._parse_money_token(ebitda_m.group(1), ebitda_m.group(2))
+
+        gm_m = re.search(
+            r"(?:gross profit margin|gross margin|margin)[^%\n]{0,25}(\d+(?:\.\d+)?)\s*%",
+            full_text,
+            re.IGNORECASE,
+        )
+        if gm_m:
+            metrics["gross_margin_pct"] = float(gm_m.group(1))
+
+        rw_m = re.search(
+            r"(\d+(?:\.\d+)?)\s*months?\s*(?:of\s*)?(?:working capital\s*)?runway|runway[^0-9\n]{0,20}(\d+(?:\.\d+)?)\s*months?",
+            full_text,
+            re.IGNORECASE,
+        )
+        if rw_m:
+            metrics["cash_runway_months"] = float(rw_m.group(1) or rw_m.group(2))
+
+        if llm and getattr(llm, "mode_label", "demo") == "live_llm":
+            try:
+                raw = llm.complete(
+                    "Extract ONLY explicitly stated financial metrics from the document as strict JSON. "
+                    "Use null for anything not stated. Never guess or invent numbers. Keys: "
+                    '{"currency": "USD|GBP", "annual_revenue": number|null, "deferred_revenue": number|null, '
+                    '"debt": number|null, "ebitda": number|null, "gross_margin_pct": number|null, "cash_runway_months": number|null}.',
+                    [{"role": "user", "content": full_text[:6000]}],
+                    temperature=0.0,
+                )
+                parsed = try_parse_json(raw)
+                if isinstance(parsed, dict):
+                    for k in ("annual_revenue", "deferred_revenue", "debt", "ebitda", "gross_margin_pct", "cash_runway_months"):
+                        if k not in metrics and isinstance(parsed.get(k), (int, float)):
+                            metrics[k] = float(parsed[k])
+                    if parsed.get("currency") in ("USD", "GBP") and "annual_revenue" not in metrics:
+                        metrics["currency"] = parsed["currency"]
+            except Exception:
+                pass
+
+        return metrics
+
+    def assess_document_depth(self, full_text: str, file_type: str, page_count: int) -> Dict:
+        """
+        Evaluate whether an uploaded file provides genuine primary substantiation
+        vs. a shallow high-level narrative summary.
+        """
+        words = full_text.split()
+        word_count = len(words)
+        lower = full_text.lower()
+
+        numeric_tokens = re.findall(r"(?:\$|£|€)\s?\d[\d,\.]*[kKmMbB]?|\b\d+(?:\.\d+)?%", full_text)
+        years = set(re.findall(r"\b(20[1-2][0-9])\b", full_text))
+        formal_markers = [
+            "balance sheet", "income statement", "cash flow", "table", "schedule",
+            "signed", "executed", "auditor", "gaap", "frs 102", "ifrs", "asc 606",
+            "form 1120", "ct600", "delaware", "companies house", "shareholder", "certificate",
+        ]
+        marker_hits = sum(1 for m in formal_markers if m in lower)
+        has_tabular = "|" in full_text or file_type.lower() in ("xlsx", "csv")
+
+        score = 0.0
+        score += min(30.0, (word_count / 450.0) * 30.0)
+        score += min(20.0, len(numeric_tokens) * 3.0)
+        score += min(15.0, len(years) * 5.0)
+        score += min(20.0, marker_hits * 4.0)
+        score += 15.0 if (has_tabular or page_count >= 2) else 0.0
+        depth_score = round(min(100.0, score), 1)
+
+        if word_count < 40:
+            level = "Insufficient"
+            notes = (
+                f"Only {word_count} words extracted. Too brief to substantiate due diligence claims; "
+                "upload full primary statements, contracts, or filings."
+            )
+        elif depth_score >= 65.0 and word_count >= 180 and (len(numeric_tokens) >= 3 or has_tabular or page_count >= 2):
+            level = "Substantiated"
+            notes = (
+                f"Strong primary substantiation ({word_count} words, {len(numeric_tokens)} quantitative figures, "
+                f"{len(years)} fiscal year reference(s), {page_count} page(s)/sheet(s))."
+            )
+        else:
+            level = "Summary-Only"
+            missing_parts = []
+            if word_count < 180:
+                missing_parts.append(f"short length ({word_count} words vs 180+ expected for primary docs)")
+            if len(numeric_tokens) < 3:
+                missing_parts.append("limited quantitative financial/operational figures")
+            if len(years) < 2:
+                missing_parts.append("single-period or undated (multi-year 2–3 yr history expected)")
+            if not has_tabular and page_count < 2:
+                missing_parts.append("no multi-page schedules or tabular statements")
+            notes = (
+                "High-level narrative/summary detected — primary source proof still needed for institutional diligence ("
+                + "; ".join(missing_parts)
+                + ")."
+            )
+
+        return {
+            "word_count": word_count,
+            "depth_score": depth_score,
+            "substantiation_level": level,
+            "depth_notes": notes,
+        }
+
     def process_document(
         self,
         db: Session,
@@ -181,8 +339,11 @@ class DocumentIntelligenceAgent:
         document.processing_status = "Processing"
         db.commit()
 
+        llm = get_llm_provider()
         full_text, chunks, page_count = self.parse_and_chunk(file_path, document.file_type)
         doc_type, is_expired, doc_date = self.detect_doc_type_and_expiry(document.filename, full_text)
+        depth_info = self.assess_document_depth(full_text, document.file_type, page_count)
+        metrics = self.extract_financial_metrics(full_text, llm=llm)
 
         # Replace old chunks & evidence for this document cleanly (supports re-processing / replace)
         db.query(DocumentChunk).filter(DocumentChunk.document_id == document.id).delete()
@@ -205,6 +366,11 @@ class DocumentIntelligenceAgent:
         document.detected_doc_type = doc_type
         document.is_expired = is_expired
         document.document_date = doc_date or None
+        document.word_count = depth_info["word_count"]
+        document.depth_score = depth_info["depth_score"]
+        document.substantiation_level = depth_info["substantiation_level"]
+        document.depth_notes = depth_info["depth_notes"]
+        document.extracted_metrics = metrics
         document.summary = self._build_summary(document.filename, doc_type, full_text, page_count)
         document.processing_status = "Processed"
         document.processed_at = datetime.now(timezone.utc)
@@ -277,8 +443,25 @@ class DocumentIntelligenceAgent:
                     best_chunk = c
                     best_hits = hits
 
+            # In live LLM mode, run semantic check if keyword overlap is weak (0.6..2.5)
+            llm_matched = False
+            if best_chunk and 0.6 <= best_score < 2.6 and llm.mode_label == "live_llm":
+                try:
+                    raw = llm.complete(
+                        'Return JSON only: {"sufficient": true|false, "confidence": 0.0-1.0}. '
+                        "Say true ONLY if the excerpt genuinely answers or substantiates the question.",
+                        [{"role": "user", "content": f"Question: {q.text}\nExcerpt: {best_chunk.content[:1000]}"}],
+                        temperature=0.0,
+                    )
+                    parsed = try_parse_json(raw)
+                    if isinstance(parsed, dict) and parsed.get("sufficient") is True:
+                        llm_matched = True
+                        best_score = max(best_score, 3.0)
+                except Exception:
+                    pass
+
             # Require strong evidence threshold so we never invent answers
-            if best_chunk and best_score >= 2.6:
+            if best_chunk and (best_score >= 2.6 or llm_matched):
                 snippet = self._extract_best_snippet(best_chunk.content, best_hits)
                 confidence = min(0.94, round(0.52 + (best_score * 0.07), 2))
                 extracted_answer = self._synthesize_answer(q, document, best_chunk.page_or_section, snippet, llm)

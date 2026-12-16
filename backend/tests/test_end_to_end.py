@@ -327,3 +327,64 @@ def test_multiformat_parsing_and_na_scoring_exclusion(client: TestClient):
     assert custom_res.status_code == 201
     assert custom_res.json()["question_code"] == "CUS-001"
 
+
+def test_deal_intelligence_valuation_depth_funding_and_costs(client: TestClient):
+    login = client.post(
+        "/api/auth/login",
+        json={"email": "founder@cloudpulse.example.com", "password": "Password123!"},
+    )
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    # Verify document depth metadata on existing processed docs
+    docs = client.get("/api/documents", headers=headers).json()
+    assert len(docs) >= 1
+    assert docs[0]["substantiation_level"] in ("Summary-Only", "Substantiated", "Insufficient")
+    assert "depth_score" in docs[0]
+
+    # Verify missing docs endpoint also returns document_intelligence
+    missing = client.get("/api/documents/missing", headers=headers).json()
+    assert "document_intelligence" in missing
+    assert "required_data_level" in missing["document_intelligence"]
+
+    # Update funding plan & freeze status
+    fp = client.put(
+        "/api/assessment/funding-plan",
+        headers=headers,
+        json={
+            "target_raise_amount": 3000000,
+            "expected_valuation": 18000000,
+            "is_fundraising_frozen": True,
+            "freeze_reason": "Investors paused pending audited GAAP statements and SOC 2 evidence",
+            "funding_use_plan": {
+                "Product & Engineering": 40,
+                "Sales, GTM & Growth": 30,
+                "Compliance, Audit & Legal Cleanup": 15,
+                "Working Capital & Talent": 15,
+            },
+        },
+    )
+    assert fp.status_code == 200, fp.text
+    intel = fp.json()
+    assert intel["valuation"]["true_risk_adjusted_value"] > 0
+    assert intel["valuation"]["upside_2x_potential"] > intel["valuation"]["true_risk_adjusted_value"]
+    assert intel["funding_journey"]["is_fundraising_frozen"] is True
+    assert len(intel["funding_journey"]["trajectory"]) == 4
+    assert len(intel["transaction_costs"]["stages"]) == 5
+    assert "investor_view" in intel["perspectives"]
+
+    # Verify FRACS AI answers valuation & doc-depth queries cleanly
+    conv = client.post("/api/chat/conversations", headers=headers, json={"title": "Valuation Query"}).json()
+    val_reply = client.post(
+        f"/api/chat/conversations/{conv['id']}/messages",
+        headers=headers,
+        json={"content": "What is my potential valuation and true value?"},
+    ).json()[1]
+    assert "true risk-adjusted value" in val_reply["content"].lower()
+
+    depth_reply = client.post(
+        f"/api/chat/conversations/{conv['id']}/messages",
+        headers=headers,
+        json={"content": "Check what level of data is needed and how much doc is needed."},
+    ).json()[1]
+    assert "required data level" in depth_reply["content"].lower()
+

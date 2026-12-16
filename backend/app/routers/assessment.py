@@ -2,11 +2,13 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from ..agents.deal_intelligence_agent import deal_intelligence_agent
 from ..agents.orchestrator import orchestrator
 from ..auth import require_company_user
 from ..database import get_db
-from ..models import Assessment, GapFinding, Recommendation, Score, User
+from ..models import Assessment, Company, GapFinding, Recommendation, Score, User
 from ..schemas import (
+    FundingPlanUpdate,
     GapFindingOut,
     RecommendationOut,
     RecommendationStatusUpdate,
@@ -152,3 +154,44 @@ def update_recommendation_status(
         description=f"Marked action '{rec.title}' as {rec.status}.",
     )
     return RecommendationOut.model_validate(rec)
+
+
+@router.get("/deal-intelligence")
+def get_deal_intelligence(
+    current_user: User = Depends(require_company_user),
+    db: Session = Depends(get_db),
+):
+    company = db.query(Company).filter(Company.id == current_user.company_id).first()
+    assessment = _get_active_assessment(db, current_user.company_id)
+    if not company:
+        raise HTTPException(status_code=404, detail="Company not found.")
+    return deal_intelligence_agent.analyze(db, company, assessment)
+
+
+@router.put("/funding-plan")
+def update_funding_plan(
+    payload: FundingPlanUpdate,
+    current_user: User = Depends(require_company_user),
+    db: Session = Depends(get_db),
+):
+    company = db.query(Company).filter(Company.id == current_user.company_id).first()
+    assessment = _get_active_assessment(db, current_user.company_id)
+    if not company:
+        raise HTTPException(status_code=404, detail="Company not found.")
+
+    assessment.target_raise_amount = payload.target_raise_amount
+    assessment.expected_valuation = payload.expected_valuation
+    assessment.is_fundraising_frozen = payload.is_fundraising_frozen
+    assessment.freeze_reason = payload.freeze_reason
+    assessment.funding_use_plan = payload.funding_use_plan
+    db.commit()
+    db.refresh(assessment)
+
+    log_activity(
+        db,
+        company_id=current_user.company_id,
+        assessment_id=assessment.id,
+        event_type="funding_plan_updated",
+        description="Updated capital raise target, expected valuation, and funding deployment plan.",
+    )
+    return deal_intelligence_agent.analyze(db, company, assessment)

@@ -79,6 +79,11 @@ class Assessment(Base):
     status = Column(String(50), default="initialized")  # initialized, active, completed
     previous_score = Column(Float, nullable=True)
     current_score = Column(Float, default=0.0)
+    target_raise_amount = Column(Float, nullable=True)
+    expected_valuation = Column(Float, nullable=True)
+    is_fundraising_frozen = Column(Boolean, default=False)
+    freeze_reason = Column(Text, nullable=True)
+    funding_use_plan = Column(JSON, default=dict)
     created_at = Column(DateTime(timezone=True), default=utcnow)
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
@@ -146,6 +151,11 @@ class Document(Base):
     page_count = Column(Integer, default=1)
     is_expired = Column(Boolean, default=False)
     document_date = Column(String(50), nullable=True)
+    substantiation_level = Column(String(40), default="Pending")  # Substantiated, Summary-Only, Insufficient
+    depth_score = Column(Float, default=0.0)
+    depth_notes = Column(Text, nullable=True)
+    word_count = Column(Integer, default=0)
+    extracted_metrics = Column(JSON, default=dict)
     uploaded_at = Column(DateTime(timezone=True), default=utcnow)
     processed_at = Column(DateTime(timezone=True), nullable=True)
 

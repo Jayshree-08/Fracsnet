@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 
 from .config import get_settings
 from .database import Base, SessionLocal, engine
@@ -18,8 +19,41 @@ from .routers.experts import ensure_sample_experts_seeded
 
 settings = get_settings()
 
-# Initialize database tables
+
+def _run_safe_sqlite_migrations():
+    """Add new columns safely to existing SQLite databases without losing data."""
+    if not settings.DATABASE_URL.startswith("sqlite"):
+        return
+    migrations = {
+        "assessments": [
+            ("target_raise_amount", "FLOAT"),
+            ("expected_valuation", "FLOAT"),
+            ("is_fundraising_frozen", "BOOLEAN DEFAULT 0"),
+            ("freeze_reason", "TEXT"),
+            ("funding_use_plan", "JSON"),
+        ],
+        "documents": [
+            ("substantiation_level", "VARCHAR(40) DEFAULT 'Pending'"),
+            ("depth_score", "FLOAT DEFAULT 0.0"),
+            ("depth_notes", "TEXT"),
+            ("word_count", "INTEGER DEFAULT 0"),
+            ("extracted_metrics", "JSON"),
+        ],
+    }
+    with engine.begin() as conn:
+        for table, cols in migrations.items():
+            existing = {
+                row[1]
+                for row in conn.execute(text(f"PRAGMA table_info({table})")).fetchall()
+            }
+            for col_name, col_type in cols:
+                if col_name not in existing:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_type}"))
+
+
+# Initialize database tables and apply safe column migrations
 Base.metadata.create_all(bind=engine)
+_run_safe_sqlite_migrations()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):

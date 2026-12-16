@@ -4,6 +4,7 @@ import { Layout } from './components/Layout';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AssistantPage } from './pages/AssistantPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { DealIntelligencePage } from './pages/DealIntelligencePage';
 import { DocumentsPage } from './pages/DocumentsPage';
 import { ExpertsPage } from './pages/ExpertsPage';
 import { GapAnalysisPage } from './pages/GapAnalysisPage';
@@ -62,6 +63,7 @@ export function App() {
             <Route path="/gaps" element={<GapAnalysisPage />} />
             <Route path="/score" element={<ReadinessScorePage />} />
             <Route path="/recommendations" element={<RecommendationsPage />} />
+            <Route path="/deal-hub" element={<DealIntelligencePage />} />
             <Route path="/experts" element={<ExpertsPage />} />
             <Route path="/assistant" element={<AssistantPage />} />
           </Route>

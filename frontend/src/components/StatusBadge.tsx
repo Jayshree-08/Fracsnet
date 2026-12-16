@@ -4,8 +4,11 @@ export const StatusBadge: React.FC<{ value: string }> = ({ value }) => {
   const map: Record<string, string> = {
     Answered: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     Verified: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    Substantiated: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     Completed: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     Processed: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    'Summary-Only': 'bg-amber-50 text-amber-800 border-amber-200',
+    Insufficient: 'bg-red-50 text-red-800 border-red-200',
     'Needs Review': 'bg-amber-50 text-amber-800 border-amber-200',
     'Pending Verification': 'bg-amber-50 text-amber-800 border-amber-200',
     'In Progress': 'bg-amber-50 text-amber-800 border-amber-200',

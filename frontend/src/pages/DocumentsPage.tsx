@@ -28,6 +28,7 @@ export const DocumentsPage: React.FC = () => {
   const { refreshDashboard } = useAuth();
   const [docs, setDocs] = useState<DocumentItem[]>([]);
   const [missingDocs, setMissingDocs] = useState<any[]>([]);
+  const [docIntel, setDocIntel] = useState<any>(null);
   const [selectedDoc, setSelectedDoc] = useState<DocumentDetail | null>(null);
   const [category, setCategory] = useState('Financial');
   const [uploading, setUploading] = useState(false);
@@ -46,6 +47,7 @@ export const DocumentsPage: React.FC = () => {
       ]);
       setDocs(dList);
       setMissingDocs(missing.missing_documents || []);
+      setDocIntel(missing.document_intelligence || null);
     } catch (e: any) {
       setError(e.message);
     }
@@ -222,6 +224,28 @@ export const DocumentsPage: React.FC = () => {
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Uploaded Documents Table */}
         <div className="space-y-4 lg:col-span-7">
+          {docIntel && (
+            <div className="rounded-2xl border border-[#D4DCC9] bg-[#EEF2E8] p-4 text-xs text-[#2B3620]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold">Data Sufficiency & Depth Check</span>
+                <span className="rounded-full bg-white px-2.5 py-0.5 font-semibold text-[#3B4A2B]">
+                  {docIntel.required_data_level}
+                </span>
+              </div>
+              <p className="mt-1.5 text-[#3B4A2B]">
+                <strong>Substantiated:</strong> {docIntel.substantiated_count} ·{' '}
+                <strong>Summary-Only:</strong> {docIntel.summary_only_count} ·{' '}
+                <strong>Avg Depth:</strong> {docIntel.average_depth_score}/100 ·{' '}
+                <strong>Items Still Missing:</strong> {docIntel.remaining_missing_document_items}
+              </p>
+              <ul className="mt-2 list-disc pl-4 space-y-0.5 text-[11px] text-[#42493D]">
+                {(docIntel.level_requirements || []).map((req: string) => (
+                  <li key={req}>{req}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <div className="rounded-2xl border border-[#DCE1D5] bg-white p-5 shadow-xs">
             <h2 className="text-sm font-bold text-[#1F241D]">Uploaded Documents ({docs.length})</h2>
             <div className="mt-4 space-y-3">
@@ -248,8 +272,16 @@ export const DocumentsPage: React.FC = () => {
                           </p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <StatusBadge value={d.processing_status} />
+                        {d.substantiation_level && d.substantiation_level !== 'Pending' && (
+                          <StatusBadge value={d.substantiation_level} />
+                        )}
+                        {typeof d.depth_score === 'number' && d.depth_score > 0 && (
+                          <span className="rounded-full border border-[#D4DCC9] bg-white px-2 py-0.5 text-[11px] font-medium text-[#3B4A2B]">
+                            Depth {d.depth_score}/100
+                          </span>
+                        )}
                         {d.is_expired && (
                           <span className="rounded-full bg-red-50 border border-red-200 px-2 py-0.5 text-[11px] font-medium text-red-800">
                             Outdated/Expired
@@ -257,6 +289,12 @@ export const DocumentsPage: React.FC = () => {
                         )}
                       </div>
                     </div>
+
+                    {d.depth_notes && (
+                      <p className="mt-1.5 rounded bg-[#F8F6F1] px-2.5 py-1.5 text-[11px] text-[#42493D]">
+                        <strong>Real-Doc Check ({d.word_count || 0} words):</strong> {d.depth_notes}
+                      </p>
+                    )}
 
                     {d.summary && (
                       <p className="mt-2 text-xs text-[#525A4D] line-clamp-2">{d.summary}</p>
