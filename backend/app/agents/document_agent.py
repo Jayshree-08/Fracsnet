@@ -221,7 +221,7 @@ class DocumentIntelligenceAgent:
             metrics["ebitda"] = self._parse_money_token(ebitda_m.group(1), ebitda_m.group(2))
 
         gm_m = re.search(
-            r"(?:gross profit margin|gross margin|margin)[^%\n]{0,25}(\d+(?:\.\d+)?)\s*%",
+            r"(?:gross profit margin|gross margin|margin)[^0-9%\n]{0,25}(\d+(?:\.\d+)?)\s*%",
             full_text,
             re.IGNORECASE,
         )
@@ -268,7 +268,7 @@ class DocumentIntelligenceAgent:
         lower = full_text.lower()
 
         numeric_tokens = re.findall(r"(?:\$|£|€)\s?\d[\d,\.]*[kKmMbB]?|\b\d+(?:\.\d+)?%", full_text)
-        years = set(re.findall(r"\b(20[1-2][0-9])\b", full_text))
+        years = set(re.findall(r"(?:^|\D)(20[1-2][0-9])(?=\D|$)", full_text))
         formal_markers = [
             "balance sheet", "income statement", "cash flow", "table", "schedule",
             "signed", "executed", "auditor", "gaap", "frs 102", "ifrs", "asc 606",
@@ -291,7 +291,10 @@ class DocumentIntelligenceAgent:
                 f"Only {word_count} words extracted. Too brief to substantiate due diligence claims; "
                 "upload full primary statements, contracts, or filings."
             )
-        elif depth_score >= 65.0 and word_count >= 180 and (len(numeric_tokens) >= 3 or has_tabular or page_count >= 2):
+        elif depth_score >= 65.0 and (
+            (word_count >= 180 and (len(numeric_tokens) >= 3 or has_tabular or page_count >= 2))
+            or (has_tabular and page_count >= 2 and len(numeric_tokens) >= 6)
+        ):
             level = "Substantiated"
             notes = (
                 f"Strong primary substantiation ({word_count} words, {len(numeric_tokens)} quantitative figures, "
