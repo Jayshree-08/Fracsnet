@@ -239,33 +239,33 @@ class DealIntelligenceAgent:
         if expected and expected > 0:
             ratio = expected / max(true_value, 1.0)
             if ratio <= 1.15:
-                stance = "Agree — Valuation Supported by Current Metrics & Readiness"
+                stance = "Investors Likely Agree With Your Price"
                 stance_badge = "Agree"
                 stance_reason = (
-                    f"Founder expectation ({sym}{expected:,.0f}) aligns with true risk-adjusted value "
-                    f"({sym}{true_value:,.0f}) based on {sym}{annual_revenue:,.0f} revenue."
+                    f"Your asking price ({sym}{expected:,.0f}) matches today's fair value "
+                    f"({sym}{true_value:,.0f}) based on {sym}{annual_revenue:,.0f}/yr revenue."
                 )
             elif ratio <= 1.65:
-                stance = "Partial Agree (1.2x–1.6x Premium) — Conditional on Closing Diligence Gaps"
+                stance = "Possible — Fix Your Missing Papers First"
                 stance_badge = "Conditional"
                 stance_reason = (
-                    f"Founder expectation ({sym}{expected:,.0f}) is {ratio:.2f}x current true value ({sym}{true_value:,.0f}). "
-                    "Closing critical gaps & uploading primary financials can justify up to 1.85x–2.0x upside."
+                    f"Your asking price ({sym}{expected:,.0f}) is higher than today's value ({sym}{true_value:,.0f}). "
+                    "Upload missing documents and close critical gaps first to justify this price."
                 )
             else:
-                stance = "Disagree (Diligence Haircut Likely) — Expectation Exceeds Supported Range"
+                stance = "Too High for Today's Readiness — Discount Likely"
                 stance_badge = "Discount Risk"
                 stance_reason = (
-                    f"Founder expectation ({sym}{expected:,.0f}) is {ratio:.2f}x current risk-adjusted value ({sym}{true_value:,.0f}). "
-                    "Investors/acquirers will likely apply a diligence haircut until primary proof and revenue traction improve."
+                    f"Your asking price ({sym}{expected:,.0f}) is {ratio:.1f}x higher than today's fair value ({sym}{true_value:,.0f}). "
+                    "Investors will push for a lower price unless you close gaps and grow revenue first."
                 )
         else:
             low_up, high_up = sorted([full_ready_value, upside_2x_value])
-            stance = "Base True Value Established — Up to 1.85x–2.0x Upside Post-Readiness"
-            stance_badge = "Calculated"
+            stance = "Enter Your Asking Price Below to Check If Investors Will Agree"
+            stance_badge = "Ready to Check"
             stance_reason = (
-                f"At {readiness_score}% readiness (risk factor {readiness_factor}x), true risk-adjusted value is "
-                f"{sym}{true_value:,.0f}. Closing remaining gaps unlocks {sym}{low_up:,.0f}–{sym}{high_up:,.0f}."
+                f"At {readiness_score}% readiness, your fair value today is {sym}{true_value:,.0f}. "
+                f"Closing your missing items can raise this to {sym}{low_up:,.0f}–{sym}{high_up:,.0f}."
             )
 
         return {

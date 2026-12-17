@@ -7,6 +7,7 @@ import {
   Cpu,
   Database,
   DollarSign,
+  Download,
   FileCheck2,
   Layers,
   Lock,
@@ -93,7 +94,7 @@ export const DealIntelligencePage: React.FC = () => {
   if (loading || !data) {
     return (
       <div className="rounded-2xl border border-[#DCE1D5] bg-white p-8 text-center text-sm text-[#5B6355]">
-        Loading company valuation & deal summary...
+        Loading your company summary...
       </div>
     );
   }
@@ -109,17 +110,17 @@ export const DealIntelligencePage: React.FC = () => {
   const metrics = data.extracted_financials || {};
   const allocTotal = Object.values(usePlan).reduce((a, b) => a + Number(b || 0), 0);
   const hasRealRevenue = Boolean(metrics.annual_revenue);
+  const upsideGain = Math.max(0, Number(val.upside_2x_potential) - Number(val.true_risk_adjusted_value));
 
   return (
     <div className="space-y-6">
-      {/* Header & Simple Tabs */}
+      {/* Header & Tabs */}
       <div className="rounded-2xl border border-[#DCE1D5] bg-white p-6 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-xl font-bold text-[#1F241D]">Deal & Valuation Overview</h1>
+            <h1 className="text-xl font-bold text-[#1F241D]">Company Value & Next Steps</h1>
             <p className="mt-1 text-xs text-[#5B6355]">
-              Simple summary of what your company is worth, how to spend funding, deal costs, and
-              what investors look for.
+              Clear guide showing what your company is worth today and exactly what to do next.
             </p>
           </div>
           <div className="flex flex-wrap gap-2 text-xs">
@@ -127,16 +128,16 @@ export const DealIntelligencePage: React.FC = () => {
               Readiness: {data.readiness_score}%
             </span>
             <span className="rounded-full border border-[#D4DCC9] bg-[#F8F6F1] px-3 py-1 font-semibold text-[#3B4A2B]">
-              Docs Uploaded: {docIntel.uploaded_count}
+              Docs: {docIntel.uploaded_count}
             </span>
           </div>
         </div>
 
         <div className="mt-5 flex flex-wrap gap-2">
           {[
-            { id: 'valuation', label: '1. Company Value & Funding', icon: TrendingUp },
-            { id: 'costs', label: '2. Process & Fees', icon: DollarSign },
-            { id: 'perspectives', label: '3. Investor View & Doc Check', icon: UserCheck },
+            { id: 'valuation', label: '1. What To Do & Value', icon: TrendingUp },
+            { id: 'costs', label: '2. Full Journey & Fees', icon: DollarSign },
+            { id: 'perspectives', label: '3. Investor View', icon: UserCheck },
             { id: 'architecture', label: '4. System Diagram', icon: Cpu },
           ].map(({ id, label, icon: Icon }) => (
             <button
@@ -155,39 +156,94 @@ export const DealIntelligencePage: React.FC = () => {
         </div>
       </div>
 
-      {/* TAB 1: COMPANY VALUE & FUNDING */}
+      {/* TAB 1: WHAT TO DO & VALUE */}
       {tab === 'valuation' && (
         <div className="space-y-6">
-          {/* Plain-English Takeaway Banner */}
-          <div className="rounded-2xl border border-[#CBD4BE] bg-[#EEF2E8] p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wide text-[#3B4A2B]">
-                  In Plain English
-                </p>
-                <p className="mt-1 text-sm text-[#1F241D]">
-                  Based on <strong>{fmtMoney(val.annual_revenue_basis)}/yr</strong> revenue{' '}
-                  {hasRealRevenue ? '(read from your uploaded documents)' : '(estimated from your onboarding profile)'}
-                  , your company is worth about{' '}
-                  <strong className="text-[#2B3620]">{fmtMoney(val.true_risk_adjusted_value)}</strong>{' '}
-                  today—and can grow up to{' '}
-                  <strong className="text-emerald-800">{fmtMoney(val.upside_2x_potential)}</strong>{' '}
-                  once your missing papers are fixed and funding is deployed.
-                </p>
-              </div>
-              {!hasRealRevenue && (
+          {/* 1. ACTIONABLE 3-STEP GUIDE FOR THE COMPANY */}
+          <div className="rounded-2xl border border-[#CBD4BE] bg-[#EEF2E8] p-5 space-y-4">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wide text-[#3B4A2B]">
+                What Your Company Should Do Next
+              </p>
+              <p className="mt-1 text-sm text-[#1F241D]">
+                Follow these 3 simple steps to remove investor doubts and grow your value by up to{' '}
+                <strong className="text-emerald-800">+{fmtMoney(upsideGain)}</strong>:
+              </p>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-3">
+              <div className="flex flex-col justify-between rounded-xl border border-[#D4DCC9] bg-white p-4">
+                <div>
+                  <span className="inline-block rounded-full bg-[#3B4A2B] px-2.5 py-0.5 text-[10px] font-bold text-white">
+                    STEP 1
+                  </span>
+                  <p className="mt-2 text-sm font-bold text-[#1F241D]">
+                    {docIntel.questions_needing_evidence > 0
+                      ? `Upload ${docIntel.questions_needing_evidence} Missing Doc Items`
+                      : 'All Document Topics Covered'}
+                  </p>
+                  <p className="mt-1 text-xs text-[#5B6355]">
+                    {docIntel.summary_only_count > 0
+                      ? `${docIntel.summary_only_count} file(s) are short summaries—add full PDF/Excel proof.`
+                      : 'Add tax, IP, or security PDFs in Document Center.'}
+                  </p>
+                </div>
                 <Link
                   to="/documents"
-                  className="shrink-0 rounded-lg bg-[#3B4A2B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#2B3620]"
+                  className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-[#3B4A2B] hover:underline"
                 >
-                  Upload Financial Doc →
+                  <span>Go to Document Center</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
-              )}
+              </div>
+
+              <div className="flex flex-col justify-between rounded-xl border border-[#D4DCC9] bg-white p-4">
+                <div>
+                  <span className="inline-block rounded-full bg-[#3B4A2B] px-2.5 py-0.5 text-[10px] font-bold text-white">
+                    STEP 2
+                  </span>
+                  <p className="mt-2 text-sm font-bold text-[#1F241D]">
+                    Fix Critical Gaps ({persp.investor_view.deal_breakers_count} Left)
+                  </p>
+                  <p className="mt-1 text-xs text-[#5B6355]">
+                    Approve AI answers and resolve red flags so investors don't discount your price.
+                  </p>
+                </div>
+                <Link
+                  to="/gaps"
+                  className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-[#3B4A2B] hover:underline"
+                >
+                  <span>View Missing Gaps</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+
+              <div className="flex flex-col justify-between rounded-xl border border-[#D4DCC9] bg-white p-4">
+                <div>
+                  <span className="inline-block rounded-full bg-[#3B4A2B] px-2.5 py-0.5 text-[10px] font-bold text-white">
+                    STEP 3
+                  </span>
+                  <p className="mt-2 text-sm font-bold text-[#1F241D]">
+                    Share Report With Investors / CA
+                  </p>
+                  <p className="mt-1 text-xs text-[#5B6355]">
+                    Download your readiness PDF or connect with a Chartered Accountant for review.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => api.downloadPdfReport()}
+                  className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-[#3B4A2B] hover:underline cursor-pointer"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Download PDF Report</span>
+                </button>
+              </div>
             </div>
           </div>
 
-          {/* 4 Simple Value Cards */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {/* 2. ONLY 3 CLEAN BIG CARDS */}
+          <div className="grid gap-4 md:grid-cols-3">
             <div className="rounded-2xl border border-[#DCE1D5] bg-white p-5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold text-[#5B6355]">Yearly Revenue</p>
@@ -198,133 +254,51 @@ export const DealIntelligencePage: React.FC = () => {
                       : 'bg-amber-50 text-amber-800'
                   }`}
                 >
-                  {hasRealRevenue ? 'From Docs' : 'Estimate'}
+                  {hasRealRevenue ? 'Read From Docs' : 'Profile Estimate'}
                 </span>
               </div>
               <p className="mt-2 text-2xl font-bold text-[#1F241D]">
                 {fmtMoney(val.annual_revenue_basis)}
               </p>
-              <p className="mt-1 text-[11px] text-[#5B6355]">
-                {hasRealRevenue ? 'Extracted from your uploaded financials' : 'Upload a financial file for exact numbers'}
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-[#DCE1D5] bg-white p-5">
-              <p className="text-xs font-semibold text-[#5B6355]">Lowest Safe Value</p>
-              <p className="mt-2 text-2xl font-bold text-[#3B4A2B]">
-                {fmtMoney(val.conservative_floor)}
-              </p>
-              <p className="mt-1 text-[11px] text-[#5B6355]">
-                Minimum value if sold quickly today
+              <p className="mt-2 text-[11px] text-[#5B6355]">
+                Debt: <strong>{metrics.debt ? fmtMoney(metrics.debt) : 'None found'}</strong> ·
+                Runway: <strong>{metrics.cash_runway_months ? `${metrics.cash_runway_months}m` : 'N/A'}</strong>
               </p>
             </div>
 
             <div className="rounded-2xl border-2 border-[#3B4A2B] bg-white p-5 shadow-2xs">
-              <p className="text-xs font-bold text-[#2B3620]">Fair Value Today</p>
+              <p className="text-xs font-bold text-[#2B3620]">What You Are Worth Today</p>
               <p className="mt-2 text-2xl font-bold text-[#2B3620]">
                 {fmtMoney(val.true_risk_adjusted_value)}
               </p>
-              <p className="mt-1 text-[11px] text-[#5B6355]">
-                Adjusted for your {data.readiness_score}% readiness score
+              <p className="mt-2 text-[11px] text-[#5B6355]">
+                Based on your current <strong>{data.readiness_score}%</strong> readiness score
               </p>
             </div>
 
             <div className="rounded-2xl border border-[#DCE1D5] bg-white p-5">
-              <p className="text-xs font-semibold text-[#5B6355]">Future Potential (Up to 2x)</p>
+              <p className="text-xs font-semibold text-[#5B6355]">What You Can Reach (Up to 2x)</p>
               <p className="mt-2 text-2xl font-bold text-emerald-800">
                 {fmtMoney(val.upside_2x_potential)}
               </p>
-              <p className="mt-1 text-[11px] text-[#5B6355]">
-                After fixing gaps & growing with funds
+              <p className="mt-2 text-[11px] text-[#5B6355]">
+                After completing missing papers & deploying funds
               </p>
             </div>
           </div>
 
-          {/* Numbers Found + Do Investors Agree */}
-          <div className="grid gap-5 lg:grid-cols-12">
-            <div className="rounded-2xl border border-[#DCE1D5] bg-white p-5 lg:col-span-6 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-[#1F241D]">Do Investors Agree With Your Price?</h2>
-                <span className="rounded-full bg-[#EEF2E8] px-3 py-0.5 text-xs font-semibold text-[#2B3620]">
-                  {val.stance_badge}
-                </span>
-              </div>
-              <p className="text-sm font-semibold text-[#3B4A2B]">{val.stance}</p>
-              <p className="text-xs text-[#42493D] leading-relaxed">{val.stance_reason}</p>
-              <p className="rounded-lg bg-[#F8F6F1] p-2.5 text-[11px] text-[#5B6355]">
-                Note: This is a helpful guide for your pitch, not an official tax or legal valuation.
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-[#DCE1D5] bg-white p-5 lg:col-span-6">
-              <h2 className="text-sm font-bold text-[#1F241D]">Numbers Read From Your Documents</h2>
-              <div className="mt-3 grid grid-cols-2 gap-2.5 text-xs">
-                <div className="rounded-lg bg-[#F8F6F1] p-3">
-                  <p className="text-[#5B6355]">Yearly Revenue</p>
-                  <p className="mt-0.5 font-bold text-[#1F241D]">
-                    {metrics.annual_revenue ? fmtMoney(metrics.annual_revenue) : 'Not in docs yet'}
-                  </p>
-                </div>
-                <div className="rounded-lg bg-[#F8F6F1] p-3">
-                  <p className="text-[#5B6355]">Profit Margin / EBITDA</p>
-                  <p className="mt-0.5 font-bold text-[#1F241D]">
-                    {metrics.gross_margin_pct ? `${metrics.gross_margin_pct}%` : '—'}
-                    {metrics.ebitda ? ` · ${fmtMoney(metrics.ebitda)}` : ''}
-                  </p>
-                </div>
-                <div className="rounded-lg bg-[#F8F6F1] p-3">
-                  <p className="text-[#5B6355]">Loans / Debt</p>
-                  <p className="mt-0.5 font-bold text-[#1F241D]">
-                    {metrics.debt ? fmtMoney(metrics.debt) : 'None found'}
-                  </p>
-                </div>
-                <div className="rounded-lg bg-[#F8F6F1] p-3">
-                  <p className="text-[#5B6355]">Cash Runway</p>
-                  <p className="mt-0.5 font-bold text-[#1F241D]">
-                    {metrics.cash_runway_months ? `${metrics.cash_runway_months} months` : 'Not mentioned'}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Simple Funding Plan + Growth Chart */}
+          {/* 3. TEST ASKING PRICE & FUNDING PLAN + SIMPLE CHART */}
           <div className="grid gap-6 lg:grid-cols-12">
             <form
               onSubmit={handleSaveFundingPlan}
               className="rounded-2xl border border-[#DCE1D5] bg-white p-6 space-y-4 lg:col-span-5"
             >
               <div>
-                <h2 className="text-base font-bold text-[#1F241D]">Your Funding Plan</h2>
+                <h2 className="text-base font-bold text-[#1F241D]">Test Your Price & Plan Funding</h2>
                 <p className="text-xs text-[#5B6355]">
-                  Tell us how much you want to raise and how you plan to spend it.
+                  Enter what you hope to raise and check if investors will agree with your price.
                 </p>
               </div>
-
-              <label className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isFrozen}
-                  onChange={(e) => setIsFrozen(e.target.checked)}
-                  className="accent-[#3B4A2B]"
-                />
-                <span>Our fundraising is currently paused / stuck</span>
-              </label>
-
-              {isFrozen && (
-                <div>
-                  <label className="block text-xs font-semibold text-[#3B4A2B]">
-                    Why did investors pause?
-                  </label>
-                  <input
-                    type="text"
-                    value={freezeReason}
-                    onChange={(e) => setFreezeReason(e.target.value)}
-                    placeholder="e.g., Missing tax papers or financial audit"
-                    className="mt-1 w-full rounded-lg border border-[#D4DCC9] bg-[#F8F6F1] px-3 py-2 text-xs"
-                  />
-                </div>
-              )}
 
               <div className="grid grid-cols-2 gap-3 text-xs">
                 <div>
@@ -338,23 +312,43 @@ export const DealIntelligencePage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="font-semibold text-[#3B4A2B]">Price You Want ({sym})</label>
+                  <label className="font-semibold text-[#3B4A2B]">Your Asking Price ({sym})</label>
                   <input
                     type="number"
                     min={0}
                     value={expectedVal}
                     onChange={(e) => setExpectedVal(e.target.value)}
-                    placeholder="Optional"
+                    placeholder="e.g. 8000000"
                     className="mt-1 w-full rounded-lg border border-[#D4DCC9] bg-[#F8F6F1] px-3 py-2"
                   />
                 </div>
               </div>
 
+              <label className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isFrozen}
+                  onChange={(e) => setIsFrozen(e.target.checked)}
+                  className="accent-[#3B4A2B]"
+                />
+                <span>Our fundraising is currently paused / stuck</span>
+              </label>
+
+              {isFrozen && (
+                <input
+                  type="text"
+                  value={freezeReason}
+                  onChange={(e) => setFreezeReason(e.target.value)}
+                  placeholder="Why did investors pause? (e.g. missing tax docs)"
+                  className="w-full rounded-lg border border-[#D4DCC9] bg-[#F8F6F1] px-3 py-2 text-xs"
+                />
+              )}
+
               <div className="space-y-2 text-xs">
                 <div className="flex justify-between font-semibold text-[#3B4A2B]">
-                  <span>How Will You Spend It? (%)</span>
+                  <span>How You Will Spend the Money (%)</span>
                   <span className={allocTotal === 100 ? 'text-emerald-700' : 'text-amber-700'}>
-                    Total: {allocTotal}%
+                    {allocTotal}%
                   </span>
                 </div>
                 {Object.entries(usePlan).map(([bucket, pct]) => (
@@ -380,65 +374,63 @@ export const DealIntelligencePage: React.FC = () => {
                 className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#3B4A2B] py-2.5 text-xs font-semibold text-white hover:bg-[#2B3620] cursor-pointer"
               >
                 <Save className="h-3.5 w-3.5" />
-                <span>{saving ? 'Updating...' : 'Update Valuation & Plan'}</span>
+                <span>{saving ? 'Checking...' : 'Check Price & Save Plan'}</span>
               </button>
             </form>
 
-            <div className="rounded-2xl border border-[#DCE1D5] bg-white p-6 lg:col-span-7">
-              <h2 className="text-base font-bold text-[#1F241D]">
-                How Fixing Gaps + Funding Grows Your Value
-              </h2>
-              <p className="text-xs text-[#5B6355]">
-                Step-by-step value growth from today to 12–18 months after raising funds
-              </p>
-
-              <div className="mt-4 h-60 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={fj.trajectory}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E8ECE2" />
-                    <XAxis dataKey="stage" tick={{ fontSize: 10, fill: '#5B6355' }} />
-                    <YAxis
-                      tickFormatter={(v) => `${sym}${Math.round(v / 1_000_000)}M`}
-                      tick={{ fontSize: 11, fill: '#5B6355' }}
-                    />
-                    <Tooltip formatter={(value: any) => [fmtMoney(value), 'Est. Value']} />
-                    <Area
-                      type="monotone"
-                      dataKey="estimated_value"
-                      stroke="#3B4A2B"
-                      fill="#DDE5D2"
-                      strokeWidth={2.5}
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
+            <div className="rounded-2xl border border-[#DCE1D5] bg-white p-6 space-y-4 lg:col-span-7">
+              <div className="rounded-xl border border-[#D4DCC9] bg-[#F8F6F1] p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-[#1F241D]">Investor Price Check</h2>
+                  <span className="rounded-full bg-[#EEF2E8] px-2.5 py-0.5 text-[11px] font-semibold text-[#2B3620]">
+                    {val.stance_badge}
+                  </span>
+                </div>
+                <p className="mt-1.5 text-sm font-semibold text-[#3B4A2B]">{val.stance}</p>
+                <p className="mt-1 text-xs text-[#42493D]">{val.stance_reason}</p>
               </div>
 
-              <div className="mt-4 grid gap-2 sm:grid-cols-4 text-[11px]">
-                {fj.trajectory.map((t: any) => (
-                  <div key={t.stage} className="rounded-lg border border-[#E1E6DA] bg-[#F8F6F1] p-2.5">
-                    <p className="font-bold text-[#2B3620]">{t.stage}</p>
-                    <p className="mt-0.5 font-semibold text-[#1F241D]">
-                      {fmtMoney(t.estimated_value)}
-                    </p>
-                    <p className="text-[#5B6355]">{t.readiness_pct}% ready</p>
-                  </div>
-                ))}
+              <div>
+                <h3 className="text-sm font-bold text-[#1F241D]">Your Value Growth Path</h3>
+                <p className="text-xs text-[#5B6355]">
+                  Today → After Fixing Gaps → After Raising Funds → 12–18 Months Growth
+                </p>
+                <div className="mt-3 h-52 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={fj.trajectory}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E8ECE2" />
+                      <XAxis dataKey="stage" tick={{ fontSize: 10, fill: '#5B6355' }} />
+                      <YAxis
+                        tickFormatter={(v) => `${sym}${Math.round(v / 1_000_000)}M`}
+                        tick={{ fontSize: 11, fill: '#5B6355' }}
+                      />
+                      <Tooltip formatter={(value: any) => [fmtMoney(value), 'Est. Value']} />
+                      <Area
+                        type="monotone"
+                        dataKey="estimated_value"
+                        stroke="#3B4A2B"
+                        fill="#DDE5D2"
+                        strokeWidth={2.5}
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* TAB 2: PROCESS & FEES */}
+      {/* TAB 2: FULL JOURNEY & FEES */}
       {tab === 'costs' && (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#D4DCC9] bg-[#EEF2E8] p-6">
             <div>
               <h2 className="text-base font-bold text-[#2B3620]">
-                Expected Time & Professional Fees (CA, Lawyer & Filings)
+                Full 5-Step Deal Journey, Timeline & Fees
               </h2>
               <p className="mt-1 text-xs text-[#3B4A2B]">
-                What the full deal journey typically costs and how many weeks each stage takes.
+                Every stage from today's preparation to final deal closing, with typical CA & legal fees.
               </p>
             </div>
             <div className="flex gap-5 text-right">
@@ -469,7 +461,7 @@ export const DealIntelligencePage: React.FC = () => {
                     <h3 className="text-sm font-bold text-[#1F241D]">{s.stage}</h3>
                   </div>
                   <p className="text-xs text-[#525A4D]">{s.activities}</p>
-                  <p className="text-[11px] font-medium text-[#5B6355]">Who handles it: {s.owner}</p>
+                  <p className="text-[11px] font-medium text-[#5B6355]">Handled by: {s.owner}</p>
                 </div>
                 <div className="text-right">
                   <p className="text-[11px] text-[#5B6355]">Typical Cost</p>
@@ -483,7 +475,7 @@ export const DealIntelligencePage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 3: INVESTOR VIEW & DOC CHECK */}
+      {/* TAB 3: INVESTOR VIEW */}
       {tab === 'perspectives' && (
         <div className="space-y-6">
           <div className="grid gap-5 md:grid-cols-2">
@@ -522,9 +514,6 @@ export const DealIntelligencePage: React.FC = () => {
               <p className="rounded-lg bg-[#EEF2E8] px-3 py-2 text-xs font-bold text-[#2B3620]">
                 Decision: {persp.investor_view.verdict}
               </p>
-              <p className="text-xs text-[#42493D]">
-                <strong>On Your Price:</strong> {persp.investor_view.valuation_stance}
-              </p>
               <div>
                 <p className="text-xs font-bold text-red-800">
                   Major Blockers ({persp.investor_view.deal_breakers_count})
@@ -554,7 +543,7 @@ export const DealIntelligencePage: React.FC = () => {
 
           <div className="rounded-2xl border border-[#DCE1D5] bg-white p-6">
             <h2 className="text-sm font-bold text-[#1F241D]">
-              Are Your Documents Real & Detailed Enough? ({docIntel.required_data_level})
+              Documents Needed For Your Stage: {docIntel.required_data_level}
             </h2>
             <p className="mt-1 text-xs text-[#5B6355]">
               <strong>Real Primary Docs:</strong> {docIntel.substantiated_count} ·{' '}
@@ -615,7 +604,7 @@ export const DealIntelligencePage: React.FC = () => {
                 <span>3. Central AI Brain</span>
               </div>
               <p className="text-[11px] text-[#2B3620]">
-                Runs 6 Python AI Agents + FRACS AI Chatbot (works in free Demo Mode or Live API Key).
+                Runs 6 Python AI Agents + FRACS AI Chatbot (works free in Demo Mode or Live API Key).
               </p>
             </div>
 
