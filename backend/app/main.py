@@ -49,6 +49,13 @@ def _run_safe_sqlite_migrations():
             for col_name, col_type in cols:
                 if col_name not in existing:
                     conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_type}"))
+        # Backfill NULL defaults for previously created rows
+        conn.execute(text("UPDATE assessments SET is_fundraising_frozen = 0 WHERE is_fundraising_frozen IS NULL"))
+        conn.execute(text("UPDATE assessments SET funding_use_plan = '{}' WHERE funding_use_plan IS NULL"))
+        conn.execute(text("UPDATE documents SET substantiation_level = 'Pending' WHERE substantiation_level IS NULL"))
+        conn.execute(text("UPDATE documents SET depth_score = 0.0 WHERE depth_score IS NULL"))
+        conn.execute(text("UPDATE documents SET word_count = 0 WHERE word_count IS NULL"))
+        conn.execute(text("UPDATE documents SET extracted_metrics = '{}' WHERE extracted_metrics IS NULL"))
 
 
 # Initialize database tables and apply safe column migrations

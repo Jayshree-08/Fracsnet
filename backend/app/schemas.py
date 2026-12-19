@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 # --- Auth & User ---
@@ -95,6 +95,16 @@ class AssessmentOut(BaseModel):
     funding_use_plan: Dict[str, Any] = {}
     created_at: datetime
     updated_at: datetime
+
+    @field_validator("is_fundraising_frozen", mode="before")
+    @classmethod
+    def _coerce_frozen(cls, v):
+        return bool(v) if v is not None else False
+
+    @field_validator("funding_use_plan", mode="before")
+    @classmethod
+    def _coerce_funding_plan(cls, v):
+        return v if isinstance(v, dict) else {}
 
 
 class FundingPlanUpdate(BaseModel):
@@ -223,6 +233,26 @@ class DocumentOut(BaseModel):
     extracted_metrics: Dict[str, Any] = {}
     uploaded_at: datetime
     processed_at: Optional[datetime] = None
+
+    @field_validator("substantiation_level", mode="before")
+    @classmethod
+    def _coerce_sub_level(cls, v):
+        return v or "Pending"
+
+    @field_validator("depth_score", mode="before")
+    @classmethod
+    def _coerce_depth_score(cls, v):
+        return float(v) if v is not None else 0.0
+
+    @field_validator("word_count", mode="before")
+    @classmethod
+    def _coerce_word_count(cls, v):
+        return int(v) if v is not None else 0
+
+    @field_validator("extracted_metrics", mode="before")
+    @classmethod
+    def _coerce_metrics(cls, v):
+        return v if isinstance(v, dict) else {}
 
 
 class DocumentDetailOut(DocumentOut):
