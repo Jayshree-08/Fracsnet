@@ -39,7 +39,13 @@ class ValidationAndGapAgent:
             .all()
         )
 
-        # Clear previous open findings for clean recalculation
+        # Preserve a user's addressed state when the same finding is regenerated.
+        prior_resolutions = {
+            (g.question_code, g.gap_type, g.title, g.required_document): bool(g.is_resolved)
+            for g in db.query(GapFinding).filter(GapFinding.assessment_id == assessment.id).all()
+            if g.is_resolved
+        }
+        # Recompute findings from current evidence while retaining matching resolutions.
         db.query(GapFinding).filter(GapFinding.assessment_id == assessment.id).delete()
         db.flush()
 
@@ -188,6 +194,7 @@ class ValidationAndGapAgent:
                     )
 
         for f in findings:
+            f.is_resolved = (f.question_code, f.gap_type, f.title, f.required_document) in prior_resolutions
             db.add(f)
         db.commit()
         return findings

@@ -374,14 +374,20 @@ class FracsAIAgent:
             fj = intel["funding_journey"]
 
             if any(k in msg_lower for k in ["valuation", "true value", "worth", "multiple", "2x", "runrate", "run rate"]):
+                revenue_basis_line = (
+                    f"- **Revenue / Run-Rate Basis:** {sym}{val['annual_revenue_basis']:,.0f} *({val['revenue_source']})*\n"
+                    if val['annual_revenue_basis'] else
+                    f"- **Revenue / Run-Rate Basis:** Unavailable *({val['revenue_source']})*\n"
+                )
                 return (
                     mode_banner
                     + f"### Valuation & True Value Analysis for {company.name}\n"
-                    f"- **Revenue / Run-Rate Basis:** {sym}{val['annual_revenue_basis']:,.0f} *({val['revenue_source']})*\n"
+                    + revenue_basis_line
+                    + f"- **Calculation:** {val['calculation']}\n"
                     f"- **Industry Benchmark Range:** {val['industry_multiple_range']} (adjusted factor: `{val['readiness_adjustment_factor']}x`)\n"
                     f"- **Conservative Floor:** {sym}{val['conservative_floor']:,.0f}\n"
                     f"- **True Risk-Adjusted Value:** **{sym}{val['true_risk_adjusted_value']:,.0f}**\n"
-                    f"- **Full Readiness / 2x Upside Potential:** **{sym}{val['full_readiness_value']:,.0f} – {sym}{val['upside_2x_potential']:,.0f}**\n\n"
+                    f"- **Illustrative 2× Scenario:** {sym}{val['upside_2x_potential']:,.0f}; not a forecast.\n\n"
                     f"**Valuation Stance:** {val['stance']}\n"
                     f"{val['stance_reason']}\n\n"
                     f"*{val['disclaimer']}*",
@@ -417,18 +423,23 @@ class FracsAIAgent:
                 )
 
             if any(k in msg_lower for k in ["use this funding", "funding plan", "freeze"]):
+                raise_label = (
+                    f"{sym}{fj['target_raise_amount']:,.0f} target raise"
+                    if fj['target_raise_amount'] else "target raise not set"
+                )
                 alloc = "\n".join(
                     f"- **{k}:** {v}% ({sym}{fj['allocated_amounts'].get(k, 0):,.0f})"
                     for k, v in fj["funding_use_plan"].items()
                 )
                 return (
                     mode_banner
-                    + f"### Funding Plan & Freeze Recovery ({sym}{fj['target_raise_amount']:,.0f} Target Raise)\n"
+                    + f"### Funding Plan & Freeze Recovery ({raise_label})\n"
                     f"- **Status / Context:** {fj['freeze_reason']}\n\n"
                     f"**Planned Capital Allocation:**\n{alloc}\n\n"
-                    "**Assessment → Raise → Value Increase Trajectory:**\n"
+                    "**Readiness steps and illustrative revenue scenario:**\n"
                     + "\n".join(
-                        f"- {t['stage']}: {t['readiness_pct']}% readiness · {sym}{t['estimated_value']:,.0f}"
+                        f"- {t['stage']}: {t['note']} · "
+                        + (f"{sym}{t['estimated_value']:,.0f}" if val["annual_revenue_basis"] else "value unavailable")
                         for t in fj["trajectory"]
                     ),
                     [{"label": "Edit Funding Plan", "path": "/deal-hub"}],

@@ -10,6 +10,7 @@ from ..models import Assessment, Company, GapFinding, Recommendation, Score, Use
 from ..schemas import (
     FundingPlanUpdate,
     GapFindingOut,
+    GapResolutionUpdate,
     RecommendationOut,
     RecommendationStatusUpdate,
     ScoreOut,
@@ -72,6 +73,33 @@ def get_gaps(
     severity_rank = {"Critical": 0, "High": 1, "Medium": 2, "Low": 3}
     items.sort(key=lambda g: severity_rank.get(g.severity, 3))
     return [GapFindingOut.model_validate(i) for i in items]
+
+
+@router.patch("/gaps/{gap_id}", response_model=GapFindingOut)
+def update_gap_resolution(
+    gap_id: int,
+    payload: GapResolutionUpdate,
+    current_user: User = Depends(require_company_user),
+    db: Session = Depends(get_db),
+):
+    assessment = _get_active_assessment(db, current_user.company_id)
+    gap = db.query(GapFinding).filter(
+        GapFinding.id == gap_id, GapFinding.assessment_id == assessment.id
+    ).first()
+    if not gap:
+        raise HTTPException(status_code=404, detail="Gap not found.")
+    gap.is_resolved = payload.is_resolved
+    linked_recommendations = db.query(Recommendation).filter(Recommendation.gap_id == gap.id).all()
+    for recommendation in linked_recommendations:
+        recommendation.status = "Completed" if payload.is_resolved else "Not Started"
+    db.commit()
+    db.refresh(gap)
+    log_activity(
+        db, company_id=current_user.company_id, assessment_id=assessment.id,
+        event_type="gap_resolution_updated",
+        description=f"Marked gap '{gap.title}' as {'addressed' if gap.is_resolved else 'open'}.",
+    )
+    return GapFindingOut.model_validate(gap)
 
 
 @router.get("/score")

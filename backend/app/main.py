@@ -6,6 +6,7 @@ from sqlalchemy import text
 from .config import get_settings
 from .database import Base, SessionLocal, engine
 from .routers import (
+    admin,
     assessment,
     auth,
     chat,
@@ -95,6 +96,7 @@ app.include_router(assessment.router)
 app.include_router(experts.router)
 app.include_router(reports.router)
 app.include_router(chat.router)
+app.include_router(admin.router)
 
 
 @app.get("/api/health")

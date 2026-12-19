@@ -13,12 +13,21 @@ INDUSTRY_MULTIPLES: Dict[str, Dict[str, float]] = {
 }
 
 REVENUE_RANGE_MIDPOINTS: Dict[str, float] = {
-    "Pre-revenue": 150_000.0,
+    "Pre-revenue": 0.0,
     "Under $1M / £1M": 500_000.0,
     "$1M - $5M": 2_500_000.0,
     "$5M - $25M": 12_000_000.0,
     "$25M - $100M": 50_000_000.0,
     "$100M+": 120_000_000.0,
+}
+
+REVENUE_RANGE_BOUNDS: Dict[str, tuple] = {
+    "Pre-revenue": (0.0, 0.0),
+    "Under $1M / £1M": (0.0, 1_000_000.0),
+    "$1M - $5M": (1_000_000.0, 5_000_000.0),
+    "$5M - $25M": (5_000_000.0, 25_000_000.0),
+    "$25M - $100M": (25_000_000.0, 100_000_000.0),
+    "$100M+": (100_000_000.0, None),
 }
 
 
@@ -50,27 +59,40 @@ class DealIntelligenceAgent:
             if questionnaire
             else []
         )
-        gaps = db.query(GapFinding).filter(GapFinding.assessment_id == assessment.id).all()
+        gaps = db.query(GapFinding).filter(
+            GapFinding.assessment_id == assessment.id, GapFinding.is_resolved == False
+        ).all()
 
         readiness_score = score.overall_score if score else assessment.current_score
-        currency = "GBP" if profile and profile.country == "United Kingdom" else "USD"
-        sym = "£" if currency == "GBP" else "$"
+        profile_currency = "GBP" if profile and profile.country == "United Kingdom" else "USD"
 
         # 1. Aggregate real extracted financial metrics from uploaded docs
-        extracted_financials = self._aggregate_doc_metrics(docs, currency)
+        extracted_financials = self._aggregate_doc_metrics(docs, profile_currency)
+        currency = extracted_financials.get("currency", profile_currency)
+        if currency not in ("GBP", "USD"):
+            currency = profile_currency
+        sym = "£" if currency == "GBP" else "$"
         revenue_source = "Extracted from uploaded documents"
         annual_revenue = extracted_financials.get("annual_revenue")
 
         if not annual_revenue and profile:
-            annual_revenue = REVENUE_RANGE_MIDPOINTS.get(profile.annual_revenue_range, 1_500_000.0)
+            annual_revenue = REVENUE_RANGE_MIDPOINTS.get(profile.annual_revenue_range)
             revenue_source = f"Profile estimate ({profile.annual_revenue_range}) — upload financial statements for exact doc-grounded valuation"
+        elif annual_revenue:
+            revenue_source = "Extracted from uploaded documents: " + ", ".join(extracted_financials.get("annual_revenue_sources", []))
+        if any(c["metric"] == "annual_revenue" for c in extracted_financials.get("conflicts", [])):
+            annual_revenue = None
+            revenue_source = "Multiple revenue figures for the same or unclear reporting period — reconcile before valuation"
+        if extracted_financials.get("revenue_currency_conflict"):
+            annual_revenue = None
+            revenue_source = "Revenue currency is mixed or unsupported across uploaded documents — reconcile before valuation"
 
         # 2. Document Depth & Data Level Intelligence
         doc_intelligence = self._build_doc_level_intelligence(docs, questions, profile, assessment)
 
         # 3. True Value & 1x-2x Valuation Analysis
         valuation = self._calculate_valuation(
-            annual_revenue=annual_revenue,
+            annual_revenue=annual_revenue or 0.0,
             revenue_source=revenue_source,
             extracted_financials=extracted_financials,
             profile=profile,
@@ -87,6 +109,7 @@ class DealIntelligenceAgent:
             assessment=assessment,
             readiness_score=readiness_score,
             valuation=valuation,
+            gaps=gaps,
             currency=currency,
             sym=sym,
         )
@@ -122,15 +145,47 @@ class DealIntelligenceAgent:
         }
 
     def _aggregate_doc_metrics(self, docs: List[Document], default_currency: str) -> Dict:
-        agg: Dict = {"currency": default_currency, "sources": []}
+        agg: Dict = {"currency": default_currency, "sources": [], "conflicts": []}
+        candidates: Dict[str, List] = {}
+        revenue_currencies = set()
+        revenue_evidence = []
         for d in docs:
+            if d.processing_status != "Processed":
+                continue
             m = d.extracted_metrics or {}
             if not m:
                 continue
             agg["sources"].append(d.filename)
             for k in ("annual_revenue", "deferred_revenue", "debt", "ebitda", "gross_margin_pct", "cash_runway_months"):
-                if k in m and m[k] is not None and k not in agg:
-                    agg[k] = m[k]
+                if k in m and m[k] is not None:
+                    candidates.setdefault(k, []).append((
+                        float(m[k]), d.filename,
+                        m.get("annual_revenue_period") if k == "annual_revenue" else None,
+                        m.get("currency") if k == "annual_revenue" else None,
+                        m.get("annual_revenue_evidence") if k == "annual_revenue" else None,
+                    ))
+        for key, values in candidates.items():
+            selected_values = values
+            if key == "annual_revenue" and len(values) > 1 and all(v[2] is not None for v in values):
+                latest_period = max(v[2] for v in values)
+                selected_values = [v for v in values if v[2] == latest_period]
+            nums = [v[0] for v in selected_values]
+            if max(nums) - min(nums) <= max(1.0, max(abs(n) for n in nums) * 0.05):
+                agg[key] = nums[-1]
+                agg[f"{key}_sources"] = [v[1] for v in selected_values]
+                if key == "annual_revenue":
+                    revenue_currencies = {v[3] for v in selected_values if v[3]}
+                    revenue_evidence = [{"source": v[1], "period": v[2], "excerpt": v[4]} for v in selected_values]
+            else:
+                agg["conflicts"].append({"metric": key, "values": [{"value": v[0], "source": v[1], "period": v[2]} for v in selected_values]})
+        if len(revenue_currencies) == 1:
+            agg["currency"] = next(iter(revenue_currencies))
+            agg["revenue_currency_conflict"] = agg["currency"] not in ("USD", "GBP")
+        elif len(revenue_currencies) > 1:
+            agg["currency"] = "MIXED"
+            agg["revenue_currency_conflict"] = True
+        if revenue_evidence:
+            agg["annual_revenue_evidence"] = revenue_evidence
         return agg
 
     def _build_doc_level_intelligence(
@@ -201,6 +256,7 @@ class DealIntelligenceAgent:
         sym: str,
     ) -> Dict:
         industry = profile.industry if profile else "Software / IT"
+        profile_revenue_range = REVENUE_RANGE_BOUNDS.get(profile.annual_revenue_range) if profile else None
         mults = INDUSTRY_MULTIPLES.get(industry, {"low": 2.0, "base": 3.5, "high": 5.5})
 
         margin = extracted_financials.get("gross_margin_pct")
@@ -231,48 +287,62 @@ class DealIntelligenceAgent:
         gross_base_ev = annual_revenue * mults["base"] * quality_adj
         true_value = max(0.0, round((gross_base_ev * readiness_factor) - debt, 0))
         conservative_floor = max(0.0, round((annual_revenue * mults["low"] * readiness_factor) - debt, 0))
-        upside_2x_value = max(0.0, round(true_value * 1.85, 0))
+        upside_2x_value = max(0.0, round(true_value * 2.0, 0))
         full_ready_value = max(0.0, round((annual_revenue * mults["high"] * quality_adj) - debt, 0))
+        base_multiple_used = round(mults["base"] * quality_adj, 2)
+        revenue_target_for_2x = (
+            round(((true_value * 2) + debt) / max(base_multiple_used * readiness_factor, 0.01), 0)
+            if annual_revenue > 0 and true_value > 0
+            else None
+        )
 
         # Compare against founder's expected valuation (if set) or headline ask
         expected = assessment.expected_valuation
-        if expected and expected > 0:
+        if annual_revenue <= 0 or true_value <= 0:
+            stance = "Insufficient financial evidence"
+            stance_badge = "Unavailable"
+            stance_reason = "Upload or reconcile reliable annual revenue and debt figures before comparing an asking price to this estimate."
+        elif expected and expected > 0:
             ratio = expected / max(true_value, 1.0)
             if ratio <= 1.15:
-                stance = "Investors Likely Agree With Your Price"
-                stance_badge = "Agree"
+                stance = "Asking price is close to this internal estimate"
+                stance_badge = "Within 15%"
                 stance_reason = (
-                    f"Your asking price ({sym}{expected:,.0f}) matches today's fair value "
-                    f"({sym}{true_value:,.0f}) based on {sym}{annual_revenue:,.0f}/yr revenue."
+                    f"Your asking price ({sym}{expected:,.0f}) is within 15% of the indicative model estimate "
+                    f"({sym}{true_value:,.0f}) based on a {sym}{annual_revenue:,.0f}/yr revenue basis. This is not evidence of market acceptance."
                 )
             elif ratio <= 1.65:
-                stance = "Possible — Fix Your Missing Papers First"
-                stance_badge = "Conditional"
+                stance = "Asking price is above this internal estimate"
+                stance_badge = "Above estimate"
                 stance_reason = (
                     f"Your asking price ({sym}{expected:,.0f}) is higher than today's value ({sym}{true_value:,.0f}). "
-                    "Upload missing documents and close critical gaps first to justify this price."
+                    "The gap is a model comparison only. Resolve the open evidence issues and obtain independent market advice before relying on a price."
                 )
             else:
-                stance = "Too High for Today's Readiness — Discount Likely"
-                stance_badge = "Discount Risk"
+                stance = "Asking price is materially above this internal estimate"
+                stance_badge = "Material gap"
                 stance_reason = (
-                    f"Your asking price ({sym}{expected:,.0f}) is {ratio:.1f}x higher than today's fair value ({sym}{true_value:,.0f}). "
-                    "Investors will push for a lower price unless you close gaps and grow revenue first."
+                    f"Your asking price ({sym}{expected:,.0f}) is {ratio:.1f}x this internal model estimate ({sym}{true_value:,.0f}). "
+                    "This model cannot predict a buyer or investor response. Review the evidence, assumptions and comparable transactions with an adviser."
                 )
         else:
-            low_up, high_up = sorted([full_ready_value, upside_2x_value])
             stance = "Enter Your Asking Price Below to Check If Investors Will Agree"
             stance_badge = "Ready to Check"
             stance_reason = (
-                f"At {readiness_score}% readiness, your fair value today is {sym}{true_value:,.0f}. "
-                f"Closing your missing items can raise this to {sym}{low_up:,.0f}–{sym}{high_up:,.0f}."
+                f"The current indicative estimate is {sym}{true_value:,.0f}. "
+                f"The illustrative 2× scenario is {sym}{upside_2x_value:,.0f} and assumes revenue growth with the same multiple, readiness factor and debt; closing gaps alone does not produce that value."
             )
 
         return {
             "annual_revenue_basis": annual_revenue,
+            "annual_revenue_range_low": profile_revenue_range[0] if profile_revenue_range and revenue_source.startswith("Profile estimate") else annual_revenue,
+            "annual_revenue_range_high": profile_revenue_range[1] if profile_revenue_range and revenue_source.startswith("Profile estimate") else annual_revenue,
             "revenue_source": revenue_source,
+            "calculation": "Revenue × industry revenue multiple × readiness adjustment − debt",
+            "estimate_quality": "Document-based" if revenue_source.startswith("Extracted from uploaded documents") else ("Unavailable: conflicting evidence" if "revenue figures" in revenue_source or "currency" in revenue_source else ("Profile-range estimate" if annual_revenue > 0 else "Unavailable: revenue evidence needed")),
             "industry_multiple_range": f"{mults['low']}x – {mults['high']}x Revenue ({industry})",
             "base_multiple_used": round(mults["base"] * quality_adj, 2),
+            "revenue_target_for_2x": revenue_target_for_2x,
             "readiness_adjustment_factor": readiness_factor,
             "debt_deducted": debt,
             "conservative_floor": conservative_floor,
@@ -291,10 +361,11 @@ class DealIntelligenceAgent:
         assessment: Assessment,
         readiness_score: float,
         valuation: Dict,
+        gaps: List[GapFinding],
         currency: str,
         sym: str,
     ) -> Dict:
-        target_raise = assessment.target_raise_amount or round(valuation["true_risk_adjusted_value"] * 0.2, -4) or 1_000_000.0
+        target_raise = assessment.target_raise_amount
         default_use = {
             "Product & Engineering": 35.0,
             "Sales, GTM & Growth": 30.0,
@@ -304,42 +375,67 @@ class DealIntelligenceAgent:
         use_plan = assessment.funding_use_plan if assessment.funding_use_plan else default_use
 
         true_val = valuation["true_risk_adjusted_value"]
-        post_fix_score = min(98.0, max(readiness_score, round(readiness_score + (100.0 - readiness_score) * 0.75, 1)))
-        post_raise_val = round(true_val * 1.45, 0)
-        growth_18m_val = valuation["upside_2x_potential"]
+        target_value = round(true_val * 2, 0) if true_val else None
+        revenue_target = valuation.get("revenue_target_for_2x")
+        priority = {"Critical": 0, "High": 1, "Medium": 2, "Low": 3}
+        ordered_gaps = sorted(gaps, key=lambda g: (priority.get(g.severity, 4), g.title))
+        roadmap_steps = [
+            {
+                "title": f"{g.severity}: {g.title}",
+                "action": g.recommended_resolution,
+                "evidence": g.required_document,
+                "category": g.category,
+                "question_code": g.question_code,
+            }
+            for g in ordered_gaps[:5]
+        ]
+        if not roadmap_steps:
+            roadmap_steps = [{
+                "title": "Maintain the verified data room",
+                "action": "Keep source financial statements current and reconcile future reporting periods before sharing with investors or buyers.",
+                "evidence": "Current financial statements and supporting schedules",
+                "category": "Financial Due Diligence",
+                "question_code": None,
+            }]
 
         return {
             "is_fundraising_frozen": bool(assessment.is_fundraising_frozen),
             "freeze_reason": assessment.freeze_reason or "Not marked frozen — planning proactive capital deployment.",
             "target_raise_amount": target_raise,
+            "roadmap_steps": roadmap_steps,
+            "two_x_scenario": {
+                "target_value": target_value,
+                "required_annual_revenue": revenue_target,
+                "assumption": "Illustrative scenario only: current industry multiple, readiness factor and debt are held constant; no probability or timeline is implied.",
+            },
             "funding_use_plan": use_plan,
             "allocated_amounts": {
-                k: round((float(v) / 100.0) * target_raise, 0) for k, v in use_plan.items()
+                k: round((float(v) / 100.0) * (target_raise or 0.0), 0) for k, v in use_plan.items()
             },
             "trajectory": [
                 {
-                    "stage": "1. Current Assessment",
+                    "stage": "Current estimate",
                     "readiness_pct": readiness_score,
                     "estimated_value": true_val,
-                    "note": f"Current baseline ({sym}{true_val:,.0f})",
+                    "note": "Based on the current evidence and stated assumptions.",
                 },
                 {
-                    "stage": "2. Fix Gaps & Primary Docs",
-                    "readiness_pct": post_fix_score,
-                    "estimated_value": valuation["full_readiness_value"],
-                    "note": "Diligence discount removed",
+                    "stage": "Close readiness gaps",
+                    "readiness_pct": readiness_score,
+                    "estimated_value": true_val,
+                    "note": "Evidence quality may improve; no automatic valuation uplift is assumed.",
                 },
                 {
-                    "stage": "3. Raise & Deploy Capital",
-                    "readiness_pct": min(100.0, round(post_fix_score + 2.0, 1)),
-                    "estimated_value": post_raise_val,
-                    "note": f"+{sym}{target_raise:,.0f} deployed across GTM & Product",
+                    "stage": "Reach scenario revenue target",
+                    "readiness_pct": readiness_score,
+                    "estimated_value": target_value or 0,
+                    "note": "Assumes revenue reaches the calculated target while multiple, readiness factor and debt stay constant.",
                 },
                 {
-                    "stage": "4. 12–18M Scale Expansion",
-                    "readiness_pct": 100.0,
-                    "estimated_value": growth_18m_val,
-                    "note": "Up to ~1.85x–2x valuation expansion",
+                    "stage": "Illustrative 2× target",
+                    "readiness_pct": readiness_score,
+                    "estimated_value": target_value or 0,
+                    "note": f"Revenue required under unchanged assumptions: {sym}{revenue_target:,.0f}/yr" if revenue_target else "Add reliable revenue evidence to calculate this scenario.",
                 },
             ],
         }
@@ -348,6 +444,8 @@ class DealIntelligenceAgent:
         self, profile, assessment: Assessment, currency: str, sym: str
     ) -> Dict:
         size = profile.company_size if profile else "Startup"
+        country = profile.country if profile else "United States"
+        accountant_role = "Chartered Accountant" if country == "United Kingdom" else "CPA"
         purpose = assessment.transaction_purpose
         mult = {"Startup": 1.0, "Small": 1.3, "Medium": 2.2, "Large": 3.8}.get(size, 1.0)
         if purpose in ("Acquisition", "Merger"):
@@ -365,7 +463,7 @@ class DealIntelligenceAgent:
             {
                 "stage": "Stage 2: CA / Financial Audit & Tax Clearance",
                 "timeline_weeks": "2–4 weeks",
-                "owner": "Chartered Accountant / CPA",
+                "owner": accountant_role,
                 "activities": "GAAP/FRS 102 financial statements review/audit, 409A/EMI valuation, tax arrears clearance.",
                 "estimated_cost_low": round(3500 * mult, -2),
                 "estimated_cost_high": round(9000 * mult, -2),
@@ -390,7 +488,7 @@ class DealIntelligenceAgent:
                 "stage": "Stage 5: Closing, Filings & Post-Deal Governance",
                 "timeline_weeks": "1–2 weeks",
                 "owner": "Legal + Board",
-                "activities": "Definitive SPA/SHA execution, regulatory/Companies House/Delaware filings, wire & board setup.",
+                "activities": "Definitive SPA/SHA execution, applicable local corporate and regulatory filings, funds transfer, and board setup.",
                 "estimated_cost_low": round(2000 * mult, -2),
                 "estimated_cost_high": round(6000 * mult, -2),
             },
@@ -405,7 +503,8 @@ class DealIntelligenceAgent:
             "total_estimated_cost_high": total_high,
             "estimated_total_timeline": "9–17 weeks" if size in ("Medium", "Large") or purpose in ("Acquisition", "Merger") else "6–12 weeks",
             "stages": stages,
-            "note": "Indicative advisory, audit, legal, and statutory filing ranges; excludes success/brokerage fees (typically 1%–5% if investment banker is engaged).",
+            "estimate_basis": "Illustrative planning range in the company profile currency, scaled only by company size and transaction type; it is not country-calibrated and is not a provider quote.",
+            "note": "Excludes success or brokerage fees, taxes, filing fees, and unusual regulatory or cross-border work. Obtain local adviser quotes before budgeting.",
         }
 
     def _build_founder_investor_perspectives(
@@ -420,18 +519,19 @@ class DealIntelligenceAgent:
         high_titles = [g.title for g in gaps if g.severity == "High"][:5]
 
         if readiness_score >= 80 and not critical_titles and doc_intelligence["summary_only_count"] == 0:
-            investor_verdict = "Investable / Ready for Term Sheet Diligence"
+            investor_verdict = "Readiness indicators support proceeding to diligence review"
         elif readiness_score >= 50:
-            investor_verdict = "Conditional Interest — Resolve Critical Gaps & Primary Docs Before Closing"
+            investor_verdict = "Resolve critical gaps and obtain primary evidence before diligence"
         else:
-            investor_verdict = "High Risk / Likely Fundraising Freeze Until Core Diligence Is Remediated"
+            investor_verdict = "Material readiness gaps remain; fundraising outcome cannot be inferred"
 
         return {
             "founder_view": {
                 "headline": f"Readiness {readiness_score}% | Target: {assessment.transaction_purpose}",
                 "strengths": [
                     f"{doc_intelligence['substantiated_count']} primary substantiated document(s) indexed",
-                    f"Estimated risk-adjusted value: {valuation['true_risk_adjusted_value']:,.0f}",
+                    (f"Indicative risk-adjusted value: {valuation['true_risk_adjusted_value']:,.0f}"
+                     if valuation["annual_revenue_basis"] > 0 else "No reliable annual revenue basis for valuation yet"),
                 ],
                 "immediate_focus": critical_titles or high_titles or ["Maintain verified data room and download PDF Readiness Report"],
             },

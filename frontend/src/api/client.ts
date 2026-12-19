@@ -117,6 +117,11 @@ export const api = {
     const qs = params ? '?' + new URLSearchParams(params).toString() : '';
     return request<any[]>(`/api/assessment/gaps${qs}`);
   },
+  updateGapResolution: (gapId: number, is_resolved: boolean) =>
+    request<any>(`/api/assessment/gaps/${gapId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ is_resolved }),
+    }),
   getScore: () => request<{ latest: any; history: any[] }>('/api/assessment/score'),
   getRecommendations: (params?: Record<string, string>) => {
     const qs = params ? '?' + new URLSearchParams(params).toString() : '';
@@ -185,4 +190,21 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ message_id: messageId, confirm }),
     }),
+
+  // Platform Admin Console
+  getAdminOverview: () => request<any>('/api/admin/overview'),
+  getAdminCompanyDetail: (companyId: number) =>
+    request<any>(`/api/admin/companies/${companyId}`),
+  updateAdminConsultation: (reqId: number, status: string) =>
+    request<any>(`/api/admin/consultations/${reqId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }),
+  createAdminExpert: (body: Record<string, unknown>) =>
+    request<any>('/api/admin/experts', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  toggleAdminExpertVerify: (expertId: number) =>
+    request<any>(`/api/admin/experts/${expertId}/verify`, { method: 'PATCH' }),
 };

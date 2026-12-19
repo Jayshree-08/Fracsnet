@@ -109,8 +109,7 @@ export const DealIntelligencePage: React.FC = () => {
   const persp = data.perspectives;
   const metrics = data.extracted_financials || {};
   const allocTotal = Object.values(usePlan).reduce((a, b) => a + Number(b || 0), 0);
-  const hasRealRevenue = Boolean(metrics.annual_revenue);
-  const upsideGain = Math.max(0, Number(val.upside_2x_potential) - Number(val.true_risk_adjusted_value));
+  const hasValuationBasis = Number(val.annual_revenue_basis || 0) > 0;
 
   return (
     <div className="space-y-6">
@@ -120,7 +119,7 @@ export const DealIntelligencePage: React.FC = () => {
           <div>
             <h1 className="text-xl font-bold text-[#1F241D]">Company Value & Next Steps</h1>
             <p className="mt-1 text-xs text-[#5B6355]">
-              Clear guide showing what your company is worth today and exactly what to do next.
+              Evidence based estimate from your revenue, industry multiple, readiness and reported debt.
             </p>
           </div>
           <div className="flex flex-wrap gap-2 text-xs">
@@ -166,8 +165,7 @@ export const DealIntelligencePage: React.FC = () => {
                 What Your Company Should Do Next
               </p>
               <p className="mt-1 text-sm text-[#1F241D]">
-                Follow these 3 simple steps to remove investor doubts and grow your value by up to{' '}
-                <strong className="text-emerald-800">+{fmtMoney(upsideGain)}</strong>:
+                Use the current evidence to work through open deal readiness gaps. Their completion does not guarantee a higher valuation.
               </p>
             </div>
 
@@ -249,17 +247,31 @@ export const DealIntelligencePage: React.FC = () => {
                 <p className="text-xs font-semibold text-[#5B6355]">Yearly Revenue</p>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                    hasRealRevenue
+                    val.estimate_quality === 'Document-based'
                       ? 'bg-emerald-50 text-emerald-800'
                       : 'bg-amber-50 text-amber-800'
                   }`}
                 >
-                  {hasRealRevenue ? 'Read From Docs' : 'Profile Estimate'}
+                  {val.estimate_quality === 'Document-based' ? 'Document Extracted' : val.estimate_quality}
                 </span>
               </div>
               <p className="mt-2 text-2xl font-bold text-[#1F241D]">
-                {fmtMoney(val.annual_revenue_basis)}
+                {hasValuationBasis ? fmtMoney(val.annual_revenue_basis) : 'N/A'}
               </p>
+              <p className="mt-1 text-[11px] text-[#5B6355]">{val.estimate_quality}: {val.revenue_source}</p>
+              {val.estimate_quality === 'Profile-range estimate' && (
+                <p className="mt-1 text-[11px] text-[#5B6355]">
+                  Profile range: {fmtMoney(val.annual_revenue_range_low)} – {val.annual_revenue_range_high == null ? 'unbounded' : fmtMoney(val.annual_revenue_range_high)} per year. The displayed point estimate uses the range midpoint where available.
+                </p>
+              )}
+              {metrics.annual_revenue_evidence?.some((item: any) => item.excerpt) && (
+                <details className="mt-1 text-[11px] text-[#5B6355]">
+                  <summary className="cursor-pointer font-semibold">View extracted revenue evidence</summary>
+                  {metrics.annual_revenue_evidence.map((item: any, idx: number) => item.excerpt && (
+                    <p key={`${item.source}-${idx}`} className="mt-1">{item.source}{item.period ? ` (${item.period})` : ''}: “{item.excerpt}”</p>
+                  ))}
+                </details>
+              )}
               <p className="mt-2 text-[11px] text-[#5B6355]">
                 Debt: <strong>{metrics.debt ? fmtMoney(metrics.debt) : 'None found'}</strong> ·
                 Runway: <strong>{metrics.cash_runway_months ? `${metrics.cash_runway_months}m` : 'N/A'}</strong>
@@ -269,7 +281,7 @@ export const DealIntelligencePage: React.FC = () => {
             <div className="rounded-2xl border-2 border-[#3B4A2B] bg-white p-5 shadow-2xs">
               <p className="text-xs font-bold text-[#2B3620]">What You Are Worth Today</p>
               <p className="mt-2 text-2xl font-bold text-[#2B3620]">
-                {fmtMoney(val.true_risk_adjusted_value)}
+                {hasValuationBasis ? fmtMoney(val.true_risk_adjusted_value) : 'Unavailable'}
               </p>
               <p className="mt-2 text-[11px] text-[#5B6355]">
                 Based on your current <strong>{data.readiness_score}%</strong> readiness score
@@ -277,18 +289,22 @@ export const DealIntelligencePage: React.FC = () => {
             </div>
 
             <div className="rounded-2xl border border-[#DCE1D5] bg-white p-5">
-              <p className="text-xs font-semibold text-[#5B6355]">What You Can Reach (Up to 2x)</p>
+              <p className="text-xs font-semibold text-[#5B6355]">Illustrative 2× Scenario</p>
               <p className="mt-2 text-2xl font-bold text-emerald-800">
-                {fmtMoney(val.upside_2x_potential)}
+                {hasValuationBasis ? fmtMoney(val.upside_2x_potential) : 'Unavailable'}
               </p>
               <p className="mt-2 text-[11px] text-[#5B6355]">
-                After completing missing papers & deploying funds
+                Scenario only; assumes current multiple, readiness factor and debt stay unchanged
               </p>
             </div>
           </div>
 
           {/* 3. TEST ASKING PRICE & FUNDING PLAN + SIMPLE CHART */}
           <div className="grid gap-6 lg:grid-cols-12">
+            <div className="lg:col-span-12 rounded-xl border border-[#DCE1D5] bg-white px-4 py-3 text-xs text-[#42493D]">
+              <strong>How this estimate is calculated:</strong> {val.calculation}. Multiple used: {val.base_multiple_used}x ({val.industry_multiple_range}); readiness adjustment: {val.readiness_adjustment_factor}x; debt deducted: {fmtMoney(val.debt_deducted)}.
+              {metrics.conflicts?.length > 0 && <p className="mt-2 font-semibold text-amber-800">Extracted figures need reconciliation: {metrics.conflicts.map((c: any) => c.metric).join(', ')}.{metrics.conflicts.some((c: any) => c.metric === 'annual_revenue') ? ' Conflicting revenue is excluded from the valuation.' : ''}</p>}
+            </div>
             <form
               onSubmit={handleSaveFundingPlan}
               className="rounded-2xl border border-[#DCE1D5] bg-white p-6 space-y-4 lg:col-span-5"
@@ -391,11 +407,16 @@ export const DealIntelligencePage: React.FC = () => {
               </div>
 
               <div>
-                <h3 className="text-sm font-bold text-[#1F241D]">Your Value Growth Path</h3>
+                <h3 className="text-sm font-bold text-[#1F241D]">2× Scenario & Readiness Roadmap</h3>
                 <p className="text-xs text-[#5B6355]">
-                  Today → After Fixing Gaps → After Raising Funds → 12–18 Months Growth
+                  Current estimate compared with an illustrative 2× scenario. Closing gaps improves evidence quality; it does not guarantee a valuation increase.
                 </p>
                 <div className="mt-3 h-52 w-full">
+                  {!hasValuationBasis ? (
+                    <div className="flex h-full items-center justify-center rounded-xl bg-[#F8F6F1] px-5 text-center text-xs text-[#5B6355]">
+                      Add reliable annual revenue evidence to calculate a current estimate or 2× scenario.
+                    </div>
+                  ) : (
                   <ResponsiveContainer width="100%" height="100%">
                     <AreaChart data={fj.trajectory}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#E8ECE2" />
@@ -404,7 +425,7 @@ export const DealIntelligencePage: React.FC = () => {
                         tickFormatter={(v) => `${sym}${Math.round(v / 1_000_000)}M`}
                         tick={{ fontSize: 11, fill: '#5B6355' }}
                       />
-                      <Tooltip formatter={(value: any) => [fmtMoney(value), 'Est. Value']} />
+                      <Tooltip formatter={(value: any) => [fmtMoney(value), 'Scenario value']} />
                       <Area
                         type="monotone"
                         dataKey="estimated_value"
@@ -414,6 +435,23 @@ export const DealIntelligencePage: React.FC = () => {
                       />
                     </AreaChart>
                   </ResponsiveContainer>
+                  )}
+                </div>
+                <p className="mt-2 text-[11px] text-[#5B6355]">{fj.two_x_scenario.assumption}</p>
+                {fj.two_x_scenario.required_annual_revenue && (
+                  <p className="mt-1 text-xs font-semibold text-[#3B4A2B]">
+                    Revenue target for 2× under these unchanged assumptions: {fmtMoney(fj.two_x_scenario.required_annual_revenue)} per year.
+                  </p>
+                )}
+                <div className="mt-4 space-y-2">
+                  <h4 className="text-xs font-bold text-[#1F241D]">Company-specific steps to improve deal readiness</h4>
+                  {fj.roadmap_steps.map((step: any, idx: number) => (
+                    <div key={`${step.question_code || step.title}-${idx}`} className="rounded-lg border border-[#E1E6DA] bg-[#FCFBF8] p-3 text-xs">
+                      <p className="font-semibold text-[#2B3620]">{idx + 1}. {step.title}</p>
+                      <p className="mt-1 text-[#42493D]">{step.action}</p>
+                      {step.evidence && <p className="mt-1 text-[11px] text-[#5B6355]">Evidence: {step.evidence}</p>}
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
@@ -430,7 +468,7 @@ export const DealIntelligencePage: React.FC = () => {
                 Full 5-Step Deal Journey, Timeline & Fees
               </h2>
               <p className="mt-1 text-xs text-[#3B4A2B]">
-                Every stage from today's preparation to final deal closing, with typical CA & legal fees.
+                Planning ranges based on company size and deal type; these are not local provider quotes.
               </p>
             </div>
             <div className="flex gap-5 text-right">
@@ -464,7 +502,7 @@ export const DealIntelligencePage: React.FC = () => {
                   <p className="text-[11px] font-medium text-[#5B6355]">Handled by: {s.owner}</p>
                 </div>
                 <div className="text-right">
-                  <p className="text-[11px] text-[#5B6355]">Typical Cost</p>
+                  <p className="text-[11px] text-[#5B6355]">Planning Range</p>
                   <p className="text-base font-bold text-[#3B4A2B]">
                     {fmtMoney(s.estimated_cost_low)} – {fmtMoney(s.estimated_cost_high)}
                   </p>
@@ -472,6 +510,7 @@ export const DealIntelligencePage: React.FC = () => {
               </div>
             ))}
           </div>
+          <p className="text-xs text-[#5B6355]">{costs.estimate_basis} {costs.note}</p>
         </div>
       )}
 
@@ -643,7 +682,7 @@ export const DealIntelligencePage: React.FC = () => {
               },
               {
                 name: 'Agent 6 + FRACS AI Chat',
-                desc: 'Estimates company value (1x–2x), deal costs, and answers questions using your docs.',
+                desc: 'Shows an indicative valuation scenario, company-specific readiness actions, and illustrative cost ranges.',
               },
             ].map((a) => (
               <div key={a.name} className="rounded-xl border border-[#DCE1D5] bg-[#FCFBF8] p-4">

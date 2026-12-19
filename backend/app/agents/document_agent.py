@@ -184,7 +184,16 @@ class DocumentIntelligenceAgent:
         if not full_text:
             return metrics
 
-        metrics["currency"] = "GBP" if "£" in full_text and "$" not in full_text else "USD"
+        currency_markers = {
+            "GBP": "£" in full_text,
+            "USD": "$" in full_text,
+            "EUR": "€" in full_text,
+        }
+        present_currencies = [code for code, present in currency_markers.items() if present]
+        if len(present_currencies) == 1:
+            metrics["currency"] = present_currencies[0]
+        elif len(present_currencies) > 1:
+            metrics["currency"] = "MIXED"
 
         rev_patterns = [
             r"(?:annual recurring revenue|arr|annual revenue|total revenue|net sales|turnover|total sales|revenue)[^$\£€\n]{0,45}(?:\$|£|€)\s?(\d[\d,\.]*)\s*([kKmMbB])?",
@@ -194,6 +203,10 @@ class DocumentIntelligenceAgent:
             m = re.search(pat, full_text, re.IGNORECASE)
             if m:
                 metrics["annual_revenue"] = self._parse_money_token(m.group(1), m.group(2))
+                metrics["annual_revenue_evidence"] = " ".join(full_text[max(0, m.start() - 45):min(len(full_text), m.end() + 45)].split())
+                years = [(int(y.group()), y.start()) for y in re.finditer(r"\b(?:19[89]\d|20[0-3]\d)\b", full_text)]
+                if years:
+                    metrics["annual_revenue_period"] = min(years, key=lambda item: abs(item[1] - m.start()))[0]
                 break
 
         def_rev = re.search(
@@ -251,7 +264,7 @@ class DocumentIntelligenceAgent:
                     for k in ("annual_revenue", "deferred_revenue", "debt", "ebitda", "gross_margin_pct", "cash_runway_months"):
                         if k not in metrics and isinstance(parsed.get(k), (int, float)):
                             metrics[k] = float(parsed[k])
-                    if parsed.get("currency") in ("USD", "GBP") and "annual_revenue" not in metrics:
+                    if parsed.get("currency") in ("USD", "GBP") and "annual_revenue" not in metrics and "currency" not in metrics:
                         metrics["currency"] = parsed["currency"]
             except Exception:
                 pass

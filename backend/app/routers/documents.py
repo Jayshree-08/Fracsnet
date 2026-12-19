@@ -39,15 +39,27 @@ def _get_active_assessment(db: Session, company_id: int) -> Assessment:
     return assessment
 
 
-def _save_upload_to_disk(company_id: int, file: UploadFile, content: bytes) -> Path:
+async def _save_upload_to_disk(company_id: int, file: UploadFile, max_bytes: int) -> tuple[Path, int]:
     settings = get_settings()
     company_dir = settings.upload_path / f"company_{company_id}"
     company_dir.mkdir(parents=True, exist_ok=True)
     safe_name = Path(file.filename or "document.txt").name
     unique_name = f"{uuid.uuid4().hex}_{safe_name}"
     dest = company_dir / unique_name
-    dest.write_bytes(content)
-    return dest
+    size = 0
+    try:
+        with dest.open("wb") as stream:
+            while chunk := await file.read(1024 * 1024):
+                size += len(chunk)
+                if size > max_bytes:
+                    raise HTTPException(status_code=400, detail=f"File {file.filename} exceeds the {max_bytes // (1024 * 1024)} MB limit.")
+                stream.write(chunk)
+        if size == 0:
+            raise HTTPException(status_code=400, detail=f"File {file.filename} is empty.")
+        return dest, size
+    except Exception:
+        dest.unlink(missing_ok=True)
+        raise
 
 
 @router.post("/upload", response_model=List[DocumentOut], status_code=status.HTTP_201_CREATED)
@@ -71,25 +83,16 @@ async def upload_documents(
                 status_code=400,
                 detail=f"Unsupported file type '{ext}' for {filename}. Allowed: PDF, DOCX, XLSX, CSV, TXT.",
             )
-        content = await f.read()
-        if len(content) == 0:
-            raise HTTPException(status_code=400, detail=f"File {filename} is empty.")
-        if len(content) > max_bytes:
-            raise HTTPException(
-                status_code=400,
-                detail=f"File {filename} exceeds the {settings.MAX_UPLOAD_MB} MB limit.",
-            )
-
-        dest = _save_upload_to_disk(current_user.company_id, f, content)
+        dest, file_size = await _save_upload_to_disk(current_user.company_id, f, max_bytes)
         doc = Document(
             company_id=current_user.company_id,
             filename=filename,
             stored_filename=str(dest),
             file_type=ext.lstrip("."),
-            file_size=len(content),
+            file_size=file_size,
             category=category,
             processing_status="Uploaded",
-            processing_history=[{"status": "Uploaded", "note": f"Uploaded ({len(content)} bytes)."}],
+            processing_history=[{"status": "Uploaded", "note": f"Uploaded ({file_size} bytes)."}],
         )
         db.add(doc)
         db.commit()
@@ -276,24 +279,35 @@ async def replace_document(
     if ext not in ALLOWED_EXTENSIONS:
         raise HTTPException(status_code=400, detail=f"Unsupported file type '{ext}'.")
 
-    content = await file.read()
-    if len(content) > settings.MAX_UPLOAD_MB * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="File exceeds maximum allowed size.")
-
     old_path = Path(doc.stored_filename)
-    if old_path.exists():
+    old_values = {key: getattr(doc, key) for key in ("filename", "stored_filename", "file_type", "file_size", "is_expired", "processing_status")}
+    new_path, file_size = await _save_upload_to_disk(
+        current_user.company_id, file, settings.MAX_UPLOAD_MB * 1024 * 1024
+    )
+    try:
+        doc.filename = filename
+        doc.stored_filename = str(new_path)
+        doc.file_type = ext.lstrip(".")
+        doc.file_size = file_size
+        doc.is_expired = False
+        db.commit()
+        assessment = _get_active_assessment(db, current_user.company_id)
+        result = orchestrator.analyze_document_and_reassess(db, doc, assessment)
+        if result.get("status") == "Failed":
+            raise RuntimeError("Replacement document could not be processed.")
+    except Exception:
+        db.rollback()
+        restored = db.query(Document).filter(
+            Document.id == doc_id, Document.company_id == current_user.company_id
+        ).first()
+        if restored:
+            for key, value in old_values.items():
+                setattr(restored, key, value)
+            db.commit()
+        new_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=422, detail="Could not process replacement; the previous document was kept.")
+    if old_path.exists() and old_path != new_path:
         old_path.unlink(missing_ok=True)
-
-    new_path = _save_upload_to_disk(current_user.company_id, file, content)
-    doc.filename = filename
-    doc.stored_filename = str(new_path)
-    doc.file_type = ext.lstrip(".")
-    doc.file_size = len(content)
-    doc.is_expired = False
-    db.commit()
-
-    assessment = _get_active_assessment(db, current_user.company_id)
-    orchestrator.analyze_document_and_reassess(db, doc, assessment)
     log_activity(
         db,
         company_id=current_user.company_id,

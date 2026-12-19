@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { AdminPage } from './pages/AdminPage';
 import { AssistantPage } from './pages/AssistantPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { DealIntelligencePage } from './pages/DealIntelligencePage';
@@ -16,10 +17,11 @@ import { ReadinessScorePage } from './pages/ReadinessScorePage';
 import { RecommendationsPage } from './pages/RecommendationsPage';
 import { RegisterPage } from './pages/RegisterPage';
 
-const ProtectedRoute: React.FC<{ children: React.ReactNode; requireCompany?: boolean }> = ({
-  children,
-  requireCompany = true,
-}) => {
+const ProtectedRoute: React.FC<{
+  children: React.ReactNode;
+  requireCompany?: boolean;
+  allowAdmin?: boolean;
+}> = ({ children, requireCompany = true, allowAdmin = false }) => {
   const { user, loading } = useAuth();
   if (loading) {
     return (
@@ -29,7 +31,17 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode; requireCompany?: boo
     );
   }
   if (!user) return <Navigate to="/login" replace />;
+  if (user.role === 'admin') {
+    return allowAdmin ? <>{children}</> : <Navigate to="/admin" replace />;
+  }
   if (requireCompany && !user.company_id) return <Navigate to="/onboarding" replace />;
+  return <>{children}</>;
+};
+
+const AdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user, loading } = useAuth();
+  if (loading) return null;
+  if (!user || user.role !== 'admin') return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
 };
 
@@ -52,20 +64,91 @@ export function App() {
 
           <Route
             element={
-              <ProtectedRoute>
+              <ProtectedRoute allowAdmin={true}>
                 <Layout />
               </ProtectedRoute>
             }
           >
-            <Route path="/dashboard" element={<DashboardPage />} />
-            <Route path="/questionnaire" element={<QuestionnairePage />} />
-            <Route path="/documents" element={<DocumentsPage />} />
-            <Route path="/gaps" element={<GapAnalysisPage />} />
-            <Route path="/score" element={<ReadinessScorePage />} />
-            <Route path="/recommendations" element={<RecommendationsPage />} />
-            <Route path="/deal-hub" element={<DealIntelligencePage />} />
-            <Route path="/experts" element={<ExpertsPage />} />
-            <Route path="/assistant" element={<AssistantPage />} />
+            <Route
+              path="/dashboard"
+              element={
+                <ProtectedRoute allowAdmin={false}>
+                  <DashboardPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/questionnaire"
+              element={
+                <ProtectedRoute allowAdmin={false}>
+                  <QuestionnairePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/documents"
+              element={
+                <ProtectedRoute allowAdmin={false}>
+                  <DocumentsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/gaps"
+              element={
+                <ProtectedRoute allowAdmin={false}>
+                  <GapAnalysisPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/score"
+              element={
+                <ProtectedRoute allowAdmin={false}>
+                  <ReadinessScorePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/recommendations"
+              element={
+                <ProtectedRoute allowAdmin={false}>
+                  <RecommendationsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/deal-hub"
+              element={
+                <ProtectedRoute allowAdmin={false}>
+                  <DealIntelligencePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/experts"
+              element={
+                <ProtectedRoute allowAdmin={false}>
+                  <ExpertsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/assistant"
+              element={
+                <ProtectedRoute allowAdmin={false}>
+                  <AssistantPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin"
+              element={
+                <AdminRoute>
+                  <AdminPage />
+                </AdminRoute>
+              }
+            />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />

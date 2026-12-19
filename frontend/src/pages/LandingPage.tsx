@@ -67,7 +67,7 @@ export const LandingPage: React.FC = () => {
           <div className="flex items-center gap-3">
             {user ? (
               <Link
-                to={user.company_id ? '/dashboard' : '/onboarding'}
+                to={user.role === 'admin' ? '/admin' : user.company_id ? '/dashboard' : '/onboarding'}
                 className="inline-flex items-center gap-2 rounded-lg bg-[#3B4A2B] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#2B3620]"
               >
                 <span>Go to Workspace</span>

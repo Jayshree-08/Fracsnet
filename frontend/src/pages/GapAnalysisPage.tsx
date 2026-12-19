@@ -47,6 +47,11 @@ export const GapAnalysisPage: React.FC = () => {
     }
   };
 
+  const handleResolution = async (gap: GapFinding) => {
+    const updated = await api.updateGapResolution(gap.id, !gap.is_resolved);
+    setGaps((prev) => prev.map((item) => item.id === updated.id ? updated : item));
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#DCE1D5] bg-white p-6 shadow-xs">
@@ -151,6 +156,7 @@ export const GapAnalysisPage: React.FC = () => {
                 <div className="flex flex-wrap gap-1.5">
                   <StatusBadge value={g.severity} />
                   <StatusBadge value={g.requirement_type} />
+                  {g.is_resolved && <StatusBadge value="Addressed" />}
                   <span className="rounded-full bg-[#F8F6F1] border border-[#DCE1D5] px-2.5 py-0.5 text-xs text-[#5B6355]">
                     {g.gap_type}
                   </span>
@@ -178,6 +184,9 @@ export const GapAnalysisPage: React.FC = () => {
               </div>
 
               <div className="mt-3 flex gap-3 text-xs">
+                <button onClick={() => handleResolution(g)} className="font-semibold text-[#3B4A2B] hover:underline cursor-pointer">
+                  {g.is_resolved ? 'Reopen gap' : 'Mark addressed'}
+                </button>
                 <Link to="/documents" className="font-semibold text-[#3B4A2B] hover:underline">
                   Upload Evidence →
                 </Link>

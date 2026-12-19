@@ -19,7 +19,9 @@ export const LoginPage: React.FC = () => {
     try {
       const res = await api.login({ email, password });
       setTokenAndUser(res.access_token, res.user);
-      if (res.user.company_id) {
+      if (res.user.role === 'admin') {
+        navigate('/admin');
+      } else if (res.user.company_id) {
         await refreshDashboard();
         navigate('/dashboard');
       } else {

@@ -33,6 +33,18 @@ class ReadinessScoringEngine:
             if questionnaire
             else []
         )
+        question_ids = [q.id for q in questions]
+        answers_by_question = {
+            answer.question_id: answer
+            for answer in db.query(Answer).filter(Answer.question_id.in_(question_ids)).all()
+        } if question_ids else {}
+        evidence_question_ids = set(
+            db.query(ExtractedEvidence.question_id)
+            .filter(ExtractedEvidence.question_id.in_(question_ids))
+            .distinct()
+            .all()
+        ) if question_ids else set()
+        evidence_question_ids = {row[0] for row in evidence_question_ids}
 
         total_applicable_weight = 0.0
         total_earned_weight = 0.0
@@ -74,13 +86,8 @@ class ReadinessScoringEngine:
             if q.requirement_type == "Mandatory":
                 mandatory_total += 1
 
-            has_evidence = (
-                db.query(ExtractedEvidence)
-                .filter(ExtractedEvidence.question_id == q.id)
-                .count()
-                > 0
-            )
-            ans = db.query(Answer).filter(Answer.question_id == q.id).first()
+            has_evidence = q.id in evidence_question_ids
+            ans = answers_by_question.get(q.id)
             if has_evidence or (ans and ans.source_document_id):
                 evidence_backed_count += 1
 

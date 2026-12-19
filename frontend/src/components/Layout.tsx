@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Shield,
   ShieldCheck,
   TrendingUp,
   Users,
@@ -54,6 +55,8 @@ export const Layout: React.FC = () => {
     navigate('/login');
   };
 
+  const isAdmin = user?.role === 'admin';
+
   const sidebarContent = (
     <div className="flex h-full flex-col justify-between bg-[#2B3620] text-[#EEF2E8]">
       <div>
@@ -63,52 +66,83 @@ export const Layout: React.FC = () => {
           </div>
           <div>
             <span className="block text-base font-bold tracking-wide text-white">FRACSNET</span>
-            <span className="block text-[11px] text-[#C8D3BA]">Due Diligence AI</span>
+            <span className="block text-[11px] text-[#C8D3BA]">
+              {isAdmin ? 'Platform Admin' : 'Due Diligence AI'}
+            </span>
           </div>
         </div>
 
-        {dashboard?.company && (
+        {isAdmin ? (
           <div className="mx-3 mt-4 rounded-xl bg-[#364428] p-3.5 text-xs">
-            <p className="font-semibold text-white truncate">{dashboard.company.name}</p>
-            <p className="mt-0.5 text-[#C8D3BA] truncate">
-              {dashboard.company.profile?.country} · {dashboard.company.profile?.industry}
-            </p>
+            <p className="font-semibold text-white">Platform Operator</p>
+            <p className="mt-0.5 text-[#C8D3BA]">Multi-Company Oversight</p>
             <p className="mt-1 inline-block rounded bg-[#4B5D38] px-2 py-0.5 text-[10px] font-medium text-[#EEF2E8]">
-              {dashboard.assessment.transaction_purpose}
+              Read-Only Company Views
             </p>
           </div>
+        ) : (
+          dashboard?.company && (
+            <div className="mx-3 mt-4 rounded-xl bg-[#364428] p-3.5 text-xs">
+              <p className="font-semibold text-white truncate">{dashboard.company.name}</p>
+              <p className="mt-0.5 text-[#C8D3BA] truncate">
+                {dashboard.company.profile?.country} · {dashboard.company.profile?.industry}
+              </p>
+              <p className="mt-1 inline-block rounded bg-[#4B5D38] px-2 py-0.5 text-[10px] font-medium text-[#EEF2E8]">
+                {dashboard.assessment.transaction_purpose}
+              </p>
+            </div>
+          )
         )}
 
         <nav className="mt-4 space-y-1 px-3">
-          {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+          {!isAdmin &&
+            NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+              <NavLink
+                key={to}
+                to={to}
+                onClick={() => setMobileOpen(false)}
+                className={({ isActive }) =>
+                  `flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition ${
+                    isActive
+                      ? 'bg-[#4B5D38] text-white shadow-xs'
+                      : 'text-[#D6DFCA] hover:bg-[#364428] hover:text-white'
+                  }`
+                }
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{label}</span>
+              </NavLink>
+            ))}
+          {isAdmin && (
             <NavLink
-              key={to}
-              to={to}
+              to="/admin"
               onClick={() => setMobileOpen(false)}
               className={({ isActive }) =>
                 `flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition ${
                   isActive
-                    ? 'bg-[#4B5D38] text-white shadow-xs'
-                    : 'text-[#D6DFCA] hover:bg-[#364428] hover:text-white'
+                    ? 'bg-[#5E7347] text-white shadow-xs'
+                    : 'text-[#DDE5D2] hover:bg-[#364428] hover:text-white'
                 }`
               }
             >
-              <Icon className="h-4 w-4 shrink-0" />
-              <span>{label}</span>
+              <Shield className="h-4 w-4 shrink-0" />
+              <span>Admin Console</span>
             </NavLink>
-          ))}
+          )}
         </nav>
       </div>
 
       <div className="space-y-2 border-t border-[#3D4C2E] p-4">
-        <button
-          onClick={handleDownloadPdf}
-          disabled={downloadingPdf}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#5E7347] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#4B5D38] disabled:opacity-50 cursor-pointer"
-        >
-          <Download className="h-3.5 w-3.5" />
-          <span>{downloadingPdf ? 'Generating PDF...' : 'Export PDF Report'}</span>
-        </button>
+        {!isAdmin && (
+          <button
+            onClick={handleDownloadPdf}
+            disabled={downloadingPdf}
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#5E7347] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#4B5D38] disabled:opacity-50 cursor-pointer"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>{downloadingPdf ? 'Generating PDF...' : 'Export PDF Report'}</span>
+          </button>
+        )}
 
         <div className="flex items-center justify-between pt-2 text-xs text-[#C8D3BA]">
           <span className="truncate">{user?.full_name}</span>
@@ -156,9 +190,11 @@ export const Layout: React.FC = () => {
             </button>
             <div className="text-xs text-[#5B6355]">
               <span className="font-semibold text-[#1F241D]">
-                {dashboard?.assessment.title || 'Corporate Due Diligence'}
+                {isAdmin
+                  ? 'FRACSNET Platform Administration'
+                  : dashboard?.assessment.title || 'Corporate Due Diligence'}
               </span>
-              {dashboard?.assessment && (
+              {!isAdmin && dashboard?.assessment && (
                 <span className="ml-2 hidden sm:inline">
                   · Target Timeline: {dashboard.assessment.expected_timeline}
                 </span>
@@ -187,7 +223,7 @@ export const Layout: React.FC = () => {
         </main>
       </div>
 
-      <FloatingChatWidget />
+      {!isAdmin && <FloatingChatWidget />}
     </div>
   );
 };

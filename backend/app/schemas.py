@@ -280,6 +280,10 @@ class GapFindingOut(BaseModel):
     created_at: datetime
 
 
+class GapResolutionUpdate(BaseModel):
+    is_resolved: bool
+
+
 class ScoreOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int

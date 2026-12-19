@@ -64,3 +64,13 @@ def require_company_user(current_user: User = Depends(get_current_user)) -> User
             detail="Company onboarding is required before accessing this resource.",
         )
     return current_user
+
+
+def require_admin_user(current_user: User = Depends(get_current_user)) -> User:
+    """Ensure the authenticated user has platform admin privileges."""
+    if current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Platform admin privileges are required.",
+        )
+    return current_user

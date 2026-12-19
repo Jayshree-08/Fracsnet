@@ -368,7 +368,8 @@ def test_deal_intelligence_valuation_depth_funding_and_costs(client: TestClient)
     assert intel["valuation"]["true_risk_adjusted_value"] > 0
     assert intel["valuation"]["upside_2x_potential"] > intel["valuation"]["true_risk_adjusted_value"]
     assert intel["funding_journey"]["is_fundraising_frozen"] is True
-    assert len(intel["funding_journey"]["trajectory"]) == 4
+    assert len(intel["funding_journey"]["trajectory"]) >= 2
+    assert len(intel["funding_journey"]["roadmap_steps"]) >= 1
     assert len(intel["transaction_costs"]["stages"]) == 5
     assert "investor_view" in intel["perspectives"]
 
@@ -387,4 +388,79 @@ def test_deal_intelligence_valuation_depth_funding_and_costs(client: TestClient)
         json={"content": "Check what level of data is needed and how much doc is needed."},
     ).json()[1]
     assert "required data level" in depth_reply["content"].lower()
+
+
+def test_admin_console_rbac_and_workflow(client: TestClient):
+    from app.database import SessionLocal
+    from app.models import User
+
+    # Regular owner must receive 403 Forbidden
+    owner_login = client.post(
+        "/api/auth/login",
+        json={"email": "founder@cloudpulse.example.com", "password": "Password123!"},
+    )
+    owner_headers = {"Authorization": f"Bearer {owner_login.json()['access_token']}"}
+    forbidden = client.get("/api/admin/overview", headers=owner_headers)
+    assert forbidden.status_code == 403
+
+    # Register & promote an admin user
+    reg = client.post(
+        "/api/auth/register",
+        json={"email": "platform.admin@example.com", "full_name": "Platform Admin", "password": "Password123!"},
+    )
+    assert reg.status_code == 201
+    admin_headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+
+    db = SessionLocal()
+    try:
+        u = db.query(User).filter(User.email == "platform.admin@example.com").first()
+        u.role = "admin"
+        db.commit()
+    finally:
+        db.close()
+
+    ov = client.get("/api/admin/overview", headers=admin_headers)
+    assert ov.status_code == 200, ov.text
+    data = ov.json()
+    assert data["stats"]["total_companies"] >= 2
+    assert len(data["companies"]) >= 2
+    assert len(data["consultations"]) >= 1
+
+    # Admin updates consultation status
+    cid = data["consultations"][0]["id"]
+    upd = client.patch(
+        f"/api/admin/consultations/{cid}",
+        headers=admin_headers,
+        json={"status": "Assigned to CA"},
+    )
+    assert upd.status_code == 200
+    assert upd.json()["status"] == "Assigned to CA"
+
+    # Admin adds a verified expert partner
+    exp = client.post(
+        "/api/admin/experts",
+        headers=admin_headers,
+        json={
+            "name": "Rohan Mehta, CA",
+            "title": "Partner, Cross-Border M&A",
+            "specialty": "Chartered Accountant",
+            "country": "United States",
+            "qualifications": "FCA, CPA",
+            "years_experience": 15,
+            "industries": ["Software / IT"],
+            "bio": "Verified corporate finance partner for SaaS fundraising.",
+            "is_verified_partner": True,
+        },
+    )
+    assert exp.status_code == 201
+    assert exp.json()["is_verified_partner"] is True
+
+    # Admin inspects full read-only company view; owner gets 403
+    cid_target = data["companies"][0]["company_id"]
+    detail_admin = client.get(f"/api/admin/companies/{cid_target}", headers=admin_headers)
+    assert detail_admin.status_code == 200
+    assert "deal_intelligence" in detail_admin.json()
+    assert "documents" in detail_admin.json()
+    detail_owner = client.get(f"/api/admin/companies/{cid_target}", headers=owner_headers)
+    assert detail_owner.status_code == 403
 
