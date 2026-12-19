@@ -1,6 +1,6 @@
-# FRACSNET — Multi-Agent AI Corporate Due Diligence Platform
+# ClariDue — Multi-Agent AI Corporate Due Diligence Platform
 
-FRACSNET is a full-stack corporate due diligence and transaction readiness intelligence platform built with **FastAPI**, **SQLAlchemy (SQLite / PostgreSQL-ready)**, **React**, **TypeScript**, **Tailwind CSS**, and **Recharts**.
+ClariDue is a full-stack corporate due diligence and transaction readiness intelligence platform built with **FastAPI**, **SQLAlchemy (SQLite / PostgreSQL-ready)**, **React**, **TypeScript**, **Tailwind CSS**, and **Recharts**.
 
 ## Architecture Overview
 
@@ -11,8 +11,8 @@ FRACSNET is a full-stack corporate due diligence and transaction readiness intel
    - **Agent 4 — Readiness Scoring Engine**: Computes a transparent weighted readiness score (`Critical=5`, `High=4`, `Medium=2`, `Low=1`), excluding justified Non-applicable requirements from the denominator.
    - **Agent 5 — Recommendation & Action Plan Agent**: Produces a department-assigned remediation roadmap with live recalculation.
    - **Agent 6 — Deal Intelligence & Valuation Agent (`backend/app/agents/deal_intelligence_agent.py`)**: Produces an indicative, evidence-labeled revenue-multiple estimate, a clearly qualified 2x revenue scenario, gap-linked readiness steps, illustrative transaction-cost ranges, and Founder vs. Investor diligence views.
-2. **FRACS AI Assistant (`backend/app/agents/chat_agent.py`)**: Context-aware conversational interface with structured Markdown formatting, company-isolated RAG citations, valuation/cost/depth Q&A, and confirmation-gated state changes.
-3. **Demo Mode vs Live LLM Mode**: Configure `LLM_API_KEY` and `LLM_PROVIDER` in `backend/.env` (presets for Gemini, OpenAI, and Groq are in `backend/.env.example`). When no API key is set, FRACSNET runs in clearly labeled **Demo AI Mode** using deterministic evidence retrieval and rule-based orchestration.
+2. **Clari AI Assistant (`backend/app/agents/chat_agent.py`)**: Context-aware conversational interface with structured Markdown formatting, company-isolated RAG citations, valuation/cost/depth Q&A, and confirmation-gated state changes.
+3. **Demo Mode vs Live LLM Mode**: Configure `LLM_API_KEY` and `LLM_PROVIDER` in `backend/.env` (presets for Gemini, OpenAI, and Groq are in `backend/.env.example`). When no API key is set, ClariDue runs in clearly labeled **Demo AI Mode** using deterministic evidence retrieval and rule-based orchestration.
 
 ## Running Locally
 

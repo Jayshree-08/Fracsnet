@@ -21,7 +21,7 @@ from .orchestrator import orchestrator
 
 class FracsAIAgent:
     """
-    FRACS AI: Context-aware, evidence-driven corporate due diligence assistant.
+    Clari AI: Context-aware, evidence-driven corporate due diligence assistant.
     Strict company isolation: queries ONLY data belonging to the authenticated company_id.
     Any state-changing operation requires explicit user confirmation via pending_action.
     """
@@ -289,7 +289,7 @@ class FracsAIAgent:
             for h in rag_hits
         ) or "No matching document excerpts retrieved."
         return (
-            f"You are FRACS AI, the corporate due diligence assistant for {company.name}.\n"
+            f"You are Clari AI, the corporate due diligence assistant for {company.name}.\n"
             f"Company: {profile.country}, {profile.industry}, {profile.company_size}, "
             f"Employees: {profile.employee_count}, Revenue: {profile.annual_revenue_range}, "
             f"Transaction Purpose: {assessment.transaction_purpose} ({assessment.expected_timeline}).\n"
@@ -319,7 +319,7 @@ class FracsAIAgent:
         rag_hits: List[Dict],
         pending_action: Optional[Dict],
     ) -> Tuple[str, List[Dict]]:
-        mode_banner = "*[Demo AI Mode — Grounded in live FRACSNET assessment & document index]*\n\n"
+        mode_banner = "*[Demo AI Mode — Grounded in live ClariDue assessment & document index]*\n\n"
 
         # 1. Confirmation prompt if user asked to process/approve
         if pending_action:
@@ -501,7 +501,7 @@ class FracsAIAgent:
                 "**Category Breakdown:**\n"
                 + ("\n".join(cat_lines) if cat_lines else "- Generate your questionnaire first to compute category scores.")
                 + fin_note
-                + "\n\n*Note: FRACSNET's score is a preliminary internal readiness indicator, not a legally certified audit or investment opinion.*",
+                + "\n\n*Note: ClariDue's score is a preliminary internal readiness indicator, not a legally certified audit or investment opinion.*",
                 [{"label": "View Score Breakdown", "path": "/score"}, {"label": "Open Gap Analysis", "path": "/gaps"}],
             )
 
@@ -583,7 +583,7 @@ class FracsAIAgent:
         overall = score.overall_score if score else assessment.current_score
         return (
             mode_banner
-            + f"Hello! I am **FRACS AI**, tracking **{company.name}** ({profile.country}, {profile.industry}, {assessment.transaction_purpose}).\n\n"
+            + f"Hello! I am **Clari AI**, tracking **{company.name}** ({profile.country}, {profile.industry}, {assessment.transaction_purpose}).\n\n"
             f"- **Readiness Score:** {overall}%\n"
             f"- **Questionnaire:** {len(questions)} questions ({sum(1 for q in questions if q.status == 'Critical Missing')} critical missing, {sum(1 for q in questions if q.status == 'Needs Review')} awaiting review)\n"
             f"- **Uploaded Documents:** {len(docs)} file(s)\n"

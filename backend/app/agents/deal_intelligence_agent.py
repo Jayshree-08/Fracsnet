@@ -455,7 +455,7 @@ class DealIntelligenceAgent:
             {
                 "stage": "Stage 1: Internal Readiness & Data Room Prep",
                 "timeline_weeks": "1–2 weeks",
-                "owner": "Founder / Finance Lead + FRACSNET",
+                "owner": "Founder / Finance Lead + ClariDue",
                 "activities": "Generate tailored checklist, index financial/legal docs, resolve summary-only gaps.",
                 "estimated_cost_low": round(500 * mult, -2),
                 "estimated_cost_high": round(1500 * mult, -2),

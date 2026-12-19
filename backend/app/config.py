@@ -1,11 +1,13 @@
 from functools import lru_cache
 from pathlib import Path
 from typing import List
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    APP_NAME: str = "FRACSNET"
+    APP_NAME: str = "ClariDue"
+    APP_ENV: str = "development"
     SECRET_KEY: str = "fracsnet-dev-secret-key-change-in-production"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days
@@ -23,6 +25,19 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173"
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    @model_validator(mode="after")
+    def validate_production_secret(self):
+        if self.APP_ENV.strip().lower() in {"prod", "production"}:
+            if (
+                self.SECRET_KEY == "fracsnet-dev-secret-key-change-in-production"
+                or len(self.SECRET_KEY.strip()) < 32
+            ):
+                raise ValueError(
+                    "Production requires a SECRET_KEY of at least 32 characters; "
+                    "the development fallback is not allowed."
+                )
+        return self
 
     @property
     def cors_origin_list(self) -> List[str]:

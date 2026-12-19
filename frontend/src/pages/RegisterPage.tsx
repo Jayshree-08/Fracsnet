@@ -35,7 +35,7 @@ export const RegisterPage: React.FC = () => {
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#3B4A2B] text-white">
             <ShieldCheck className="h-5 w-5" />
           </div>
-          <span className="text-lg font-bold text-[#2B3620]">FRACSNET</span>
+          <span className="text-lg font-bold text-[#2B3620]">ClariDue</span>
         </div>
 
         <h1 className="mt-6 text-2xl font-bold text-[#1F241D]">Create your account</h1>

@@ -86,7 +86,7 @@ export const OnboardingPage: React.FC = () => {
             <div>
               <h1 className="text-xl font-bold text-[#1F241D]">Company Registration & Deal Context</h1>
               <p className="text-xs text-[#5B6355]">
-                FRACSNET uses this profile to tailor your due diligence questionnaire.
+                ClariDue uses this profile to tailor your due diligence questionnaire.
               </p>
             </div>
           </div>

@@ -39,7 +39,7 @@ const AGENTS = [
   },
   {
     icon: Bot,
-    title: 'FRACS AI Assistant (RAG)',
+    title: 'Clari AI Assistant (RAG)',
     desc: 'Conversational diligence advisor grounded strictly in your company documents and live assessment records.',
   },
 ];
@@ -57,7 +57,7 @@ export const LandingPage: React.FC = () => {
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
-              <span className="text-lg font-bold tracking-wide text-[#2B3620]">FRACSNET</span>
+              <span className="text-lg font-bold tracking-wide text-[#2B3620]">ClariDue</span>
               <span className="ml-2 hidden rounded bg-[#EEF2E8] px-2 py-0.5 text-[11px] font-medium text-[#4B5D38] sm:inline">
                 Corporate Intelligence
               </span>
@@ -105,7 +105,7 @@ export const LandingPage: React.FC = () => {
               Know your transaction readiness before investors or acquirers ask.
             </h1>
             <p className="mt-5 max-w-2xl text-base leading-relaxed text-[#525A4D] sm:text-lg">
-              FRACSNET automates corporate due diligence preparation for fundraising, mergers, and
+              ClariDue automates corporate due diligence preparation for fundraising, mergers, and
               acquisitions. Generate jurisdiction-specific questionnaires, extract cited evidence from
               your data room, uncover compliance gaps, and follow a transparent readiness roadmap.
             </p>
@@ -172,7 +172,7 @@ export const LandingPage: React.FC = () => {
         <div className="mx-auto max-w-7xl px-6">
           <div className="max-w-2xl">
             <h2 className="text-2xl font-bold text-[#1F241D]">
-              Five Specialized Agents + FRACS AI Orchestration
+              Five Specialized Agents + Clari AI Orchestration
             </h2>
             <p className="mt-2 text-sm text-[#5B6355]">
               Every readiness score and gap finding is traceable to real uploaded evidence or explicit
@@ -198,7 +198,7 @@ export const LandingPage: React.FC = () => {
       </section>
 
       <footer className="border-t border-[#E1E6DA] bg-[#F8F6F1] py-6 text-center text-xs text-[#5B6355]">
-        FRACSNET Corporate Due Diligence Platform · Readiness scores are preliminary internal indicators,
+        ClariDue Corporate Due Diligence Platform · Readiness scores are preliminary internal indicators,
         not certified legal or audit opinions.
       </footer>
     </div>

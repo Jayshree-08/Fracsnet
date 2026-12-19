@@ -30,7 +30,7 @@ const NAV_ITEMS = [
   { to: '/recommendations', label: 'Action Roadmap', icon: CheckSquare },
   { to: '/deal-hub', label: 'Deal & Valuation', icon: TrendingUp },
   { to: '/experts', label: 'Experts & CAs', icon: Users },
-  { to: '/assistant', label: 'FRACS AI', icon: Bot },
+  { to: '/assistant', label: 'Clari AI', icon: Bot },
 ];
 
 export const Layout: React.FC = () => {
@@ -65,7 +65,7 @@ export const Layout: React.FC = () => {
             <ShieldCheck className="h-5 w-5" />
           </div>
           <div>
-            <span className="block text-base font-bold tracking-wide text-white">FRACSNET</span>
+            <span className="block text-base font-bold tracking-wide text-white">ClariDue</span>
             <span className="block text-[11px] text-[#C8D3BA]">
               {isAdmin ? 'Platform Admin' : 'Due Diligence AI'}
             </span>
@@ -191,7 +191,7 @@ export const Layout: React.FC = () => {
             <div className="text-xs text-[#5B6355]">
               <span className="font-semibold text-[#1F241D]">
                 {isAdmin
-                  ? 'FRACSNET Platform Administration'
+                  ? 'ClariDue Platform Administration'
                   : dashboard?.assessment.title || 'Corporate Due Diligence'}
               </span>
               {!isAdmin && dashboard?.assessment && (

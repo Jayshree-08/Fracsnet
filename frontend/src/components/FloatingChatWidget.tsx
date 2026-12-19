@@ -98,10 +98,10 @@ export const FloatingChatWidget: React.FC = () => {
         <button
           onClick={() => setOpen(true)}
           className="flex items-center gap-2.5 rounded-full bg-[#3B4A2B] px-5 py-3 text-sm font-semibold text-white shadow-lg transition hover:bg-[#2B3620] cursor-pointer"
-          aria-label="Open FRACS AI Assistant"
+          aria-label="Open Clari AI Assistant"
         >
           <Sparkles className="h-4 w-4 text-[#DDE5D2]" />
-          <span>Ask FRACS AI</span>
+          <span>Ask Clari AI</span>
         </button>
       ) : (
         <div className="flex h-[560px] w-[390px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-[#D4DCC9] bg-white shadow-2xl">
@@ -112,7 +112,7 @@ export const FloatingChatWidget: React.FC = () => {
                 <Bot className="h-4 w-4 text-[#EEF2E8]" />
               </div>
               <div>
-                <p className="text-sm font-semibold leading-tight">FRACS AI</p>
+                <p className="text-sm font-semibold leading-tight">Clari AI</p>
                 <p className="text-[11px] text-[#DDE5D2]">Corporate Due Diligence Assistant</p>
               </div>
             </div>
@@ -231,7 +231,7 @@ export const FloatingChatWidget: React.FC = () => {
             {sending && (
               <div className="flex items-center gap-2 text-xs text-[#5B6355]">
                 <MessageSquare className="h-3.5 w-3.5 animate-pulse" />
-                <span>FRACS AI is analyzing your assessment...</span>
+                <span>Clari AI is analyzing your assessment...</span>
               </div>
             )}
             {error && <p className="text-xs text-red-700">{error}</p>}

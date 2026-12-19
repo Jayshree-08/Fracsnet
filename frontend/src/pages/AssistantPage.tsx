@@ -173,7 +173,7 @@ export const AssistantPage: React.FC = () => {
               <Bot className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-sm font-bold text-[#1F241D]">FRACS AI — Corporate Due Diligence Assistant</h1>
+              <h1 className="text-sm font-bold text-[#1F241D]">Clari AI — Corporate Due Diligence Assistant</h1>
               <p className="text-[11px] text-[#5B6355]">
                 Connected to live company profile, questionnaire, RAG document index & readiness score
               </p>
@@ -289,7 +289,7 @@ export const AssistantPage: React.FC = () => {
 
           {sending && (
             <div className="text-xs font-medium text-[#5B6355] animate-pulse">
-              FRACS AI is retrieving evidence and analyzing your assessment...
+              Clari AI is retrieving evidence and analyzing your assessment...
             </div>
           )}
           <div ref={bottomRef} />
@@ -306,7 +306,7 @@ export const AssistantPage: React.FC = () => {
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask FRACS AI about your readiness score, critical gaps, FIN-004, or figures in uploaded documents..."
+            placeholder="Ask Clari AI about your readiness score, critical gaps, FIN-004, or figures in uploaded documents..."
             className="flex-1 rounded-xl border border-[#D4DCC9] bg-[#F8F6F1] px-4 py-2.5 text-sm text-[#1F241D] focus:border-[#4B5D38] focus:bg-white focus:outline-none"
           />
           <button

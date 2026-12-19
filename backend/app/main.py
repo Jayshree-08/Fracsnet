@@ -74,7 +74,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="FRACSNET Corporate Due Diligence API",
+    title="ClariDue Corporate Due Diligence API",
     version="1.0.0",
     description="Multi-agent AI-powered corporate due diligence and business readiness assessment platform.",
     lifespan=lifespan,

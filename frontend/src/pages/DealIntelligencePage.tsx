@@ -609,7 +609,7 @@ export const DealIntelligencePage: React.FC = () => {
         <div className="rounded-2xl border border-[#DCE1D5] bg-white p-6 space-y-6">
           <div>
             <h2 className="text-base font-bold text-[#1F241D]">
-              How FRACSNET Works Inside (System Architecture)
+              How ClariDue Works Inside (System Architecture)
             </h2>
             <p className="mt-1 text-xs text-[#5B6355]">
               Simple end-to-end map of the website, security lock, 6 AI agents, and database.
@@ -643,7 +643,7 @@ export const DealIntelligencePage: React.FC = () => {
                 <span>3. Central AI Brain</span>
               </div>
               <p className="text-[11px] text-[#2B3620]">
-                Runs 6 Python AI Agents + FRACS AI Chatbot (works free in Demo Mode or Live API Key).
+                Runs 6 Python AI Agents + Clari AI Chatbot (works free in Demo Mode or Live API Key).
               </p>
             </div>
 
@@ -681,7 +681,7 @@ export const DealIntelligencePage: React.FC = () => {
                 desc: 'Creates a step-by-step fix list assigned to Finance, Legal, Tax, or Tech teams.',
               },
               {
-                name: 'Agent 6 + FRACS AI Chat',
+                name: 'Agent 6 + Clari AI Chat',
                 desc: 'Shows an indicative valuation scenario, company-specific readiness actions, and illustrative cost ranges.',
               },
             ].map((a) => (

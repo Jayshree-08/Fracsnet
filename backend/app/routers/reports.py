@@ -90,7 +90,7 @@ def generate_pdf_report(
         leftMargin=0.65 * inch,
         topMargin=0.65 * inch,
         bottomMargin=0.65 * inch,
-        title=f"FRACSNET Due Diligence Readiness Report - {company.name}",
+        title=f"ClariDue Due Diligence Readiness Report - {company.name}",
     )
 
     styles = getSampleStyleSheet()
@@ -103,7 +103,7 @@ def generate_pdf_report(
     generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
     # Header
-    story.append(Paragraph("FRACSNET | Corporate Due Diligence Readiness Report", title_style))
+    story.append(Paragraph("ClariDue | Corporate Due Diligence Readiness Report", title_style))
     story.append(Paragraph(f"Generated: {generated_at} &nbsp;|&nbsp; Confidential Internal Readiness Assessment", small))
     story.append(Spacer(1, 10))
 
@@ -259,7 +259,7 @@ def generate_pdf_report(
     doc.build(story)
     buffer.seek(0)
     safe_company = "".join(ch if ch.isalnum() else "_" for ch in company.name)
-    filename = f"FRACSNET_Readiness_Report_{safe_company}.pdf"
+    filename = f"ClariDue_Readiness_Report_{safe_company}.pdf"
     return StreamingResponse(
         buffer,
         media_type="application/pdf",

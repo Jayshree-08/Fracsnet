@@ -15,10 +15,10 @@ from ..schemas import (
 )
 from .companies import log_activity
 
-router = APIRouter(prefix="/api/chat", tags=["FRACS AI Chatbot"])
+router = APIRouter(prefix="/api/chat", tags=["Clari AI Chatbot"])
 
 WELCOME_MESSAGE = (
-    "Hello! I'm FRACS AI, your corporate due diligence assistant. I understand your company's "
+    "Hello! I'm Clari AI, your corporate due diligence assistant. I understand your company's "
     "assessment, documents, and readiness progress. How can I help you today?"
 )
 
@@ -179,7 +179,7 @@ def confirm_pending_action(
             db,
             company_id=current_user.company_id,
             event_type="chat_action_confirmed",
-            description=f"User confirmed FRACS AI action: {msg.pending_action.get('label', 'Action')}.",
+            description=f"User confirmed Clari AI action: {msg.pending_action.get('label', 'Action')}.",
         )
     else:
         result_text = "Action cancelled. No changes were made to your assessment."

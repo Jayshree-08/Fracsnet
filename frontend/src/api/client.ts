@@ -162,14 +162,14 @@ export const api = {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'FRACSNET_Readiness_Report.pdf';
+    a.download = 'ClariDue_Readiness_Report.pdf';
     document.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
   },
 
-  // FRACS AI Chatbot
+  // Clari AI Chatbot
   listConversations: (q?: string) =>
     request<any[]>(`/api/chat/conversations${q ? `?q=${encodeURIComponent(q)}` : ''}`),
   createConversation: (title?: string) =>

@@ -26,7 +26,7 @@ const ProtectedRoute: React.FC<{
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F8F6F1] text-sm text-[#5B6355]">
-        Loading FRACSNET workspace...
+        Loading ClariDue workspace...
       </div>
     );
   }
