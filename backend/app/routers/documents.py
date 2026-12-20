@@ -1,14 +1,15 @@
+import logging
 import uuid
 from pathlib import Path
 from typing import List
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
 from ..agents.deal_intelligence_agent import deal_intelligence_agent
 from ..agents.orchestrator import orchestrator
 from ..auth import require_company_user
 from ..config import get_settings
-from ..database import get_db
+from ..database import SessionLocal, get_db
 from ..models import (
     Answer,
     Assessment,
@@ -21,9 +22,36 @@ from ..models import (
 )
 from ..schemas import DocumentDetailOut, DocumentOut
 from ..security import validate_uploaded_file_content
+from ..storage import get_storage_backend
 from .companies import log_activity
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/documents", tags=["Document Center"])
+
+
+def _run_background_analysis(doc_id: int, assessment_id: int) -> None:
+    """
+    Process an uploaded document in a fresh DB session after returning from the upload request.
+    Note: For multi-replica production deployments, move this task to a durable Celery/ARQ worker.
+    """
+    db = SessionLocal()
+    try:
+        doc = db.query(Document).filter(Document.id == doc_id).first()
+        assessment = db.query(Assessment).filter(Assessment.id == assessment_id).first()
+        if not doc or not assessment:
+            return
+        orchestrator.analyze_document_and_reassess(db, doc, assessment)
+    except Exception as exc:
+        logger.exception("Background document analysis failed for doc_id=%s: %s", doc_id, exc)
+        doc = db.query(Document).filter(Document.id == doc_id).first()
+        if doc:
+            doc.processing_status = "Failed"
+            history = list(doc.processing_history or [])
+            history.append({"status": "Failed", "note": f"Background processing error: {type(exc).__name__}"})
+            doc.processing_history = history
+            db.commit()
+    finally:
+        db.close()
 
 ALLOWED_EXTENSIONS = {".pdf", ".docx", ".xlsx", ".csv", ".txt"}
 
@@ -41,33 +69,21 @@ def _get_active_assessment(db: Session, company_id: int) -> Assessment:
 
 
 async def _save_upload_to_disk(company_id: int, file: UploadFile, max_bytes: int) -> tuple[Path, int]:
-    settings = get_settings()
-    company_dir = settings.upload_path / f"company_{company_id}"
-    company_dir.mkdir(parents=True, exist_ok=True)
-    safe_name = Path(file.filename or "document.txt").name
-    unique_name = f"{uuid.uuid4().hex}_{safe_name}"
-    dest = company_dir / unique_name
-    size = 0
+    storage = get_storage_backend()
     try:
-        with dest.open("wb") as stream:
-            while chunk := await file.read(1024 * 1024):
-                size += len(chunk)
-                if size > max_bytes:
-                    raise HTTPException(status_code=400, detail=f"File {file.filename} exceeds the {max_bytes // (1024 * 1024)} MB limit.")
-                stream.write(chunk)
-        if size == 0:
-            raise HTTPException(status_code=400, detail=f"File {file.filename} is empty.")
-        return dest, size
-    except Exception:
-        dest.unlink(missing_ok=True)
-        raise
+        ref, size = storage.save_stream(company_id, file.filename or "document.txt", file.file, max_bytes)
+        return Path(ref), size
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.post("/upload", response_model=List[DocumentOut], status_code=status.HTTP_201_CREATED)
 async def upload_documents(
+    background_tasks: BackgroundTasks,
     files: List[UploadFile] = File(...),
     category: str = Form("General"),
     auto_analyze: bool = Form(True),
+    async_process: bool = Form(False),
     current_user: User = Depends(require_company_user),
     db: Session = Depends(get_db),
 ):
@@ -104,7 +120,15 @@ async def upload_documents(
         db.commit()
         db.refresh(doc)
 
-        if auto_analyze:
+        if auto_analyze and async_process:
+            doc.processing_status = "Queued"
+            history = list(doc.processing_history or [])
+            history.append({"status": "Queued", "note": "Scheduled for background analysis."})
+            doc.processing_history = history
+            db.commit()
+            db.refresh(doc)
+            background_tasks.add_task(_run_background_analysis, doc.id, assessment.id)
+        elif auto_analyze:
             orchestrator.analyze_document_and_reassess(db, doc, assessment)
             db.refresh(doc)
 

@@ -16,6 +16,15 @@ class Settings(BaseSettings):
     UPLOAD_DIR: str = "./uploads"
     MAX_UPLOAD_MB: int = 20
 
+    # Object Storage Configuration ("local" for dev, "s3" for AWS S3 / Cloudflare R2 / GCS)
+    STORAGE_BACKEND: str = "local"
+    S3_BUCKET: str = ""
+    S3_REGION: str = "us-east-1"
+    S3_ENDPOINT_URL: str = ""
+    S3_ACCESS_KEY_ID: str = ""
+    S3_SECRET_ACCESS_KEY: str = ""
+    S3_PREFIX: str = "claridue"
+
     # AI / LLM Configuration
     LLM_PROVIDER: str = "demo"
     LLM_API_KEY: str = ""
@@ -45,6 +54,8 @@ class Settings(BaseSettings):
                     "Production requires a live LLM provider (LLM_PROVIDER != 'demo' and non-empty "
                     "LLM_API_KEY). Set ALLOW_DEMO_IN_PRODUCTION=true only for intentional demo deployments."
                 )
+            if self.STORAGE_BACKEND.strip().lower() == "s3" and not self.S3_BUCKET.strip():
+                raise ValueError("STORAGE_BACKEND='s3' requires a non-empty S3_BUCKET in production.")
         return self
 
     @property
