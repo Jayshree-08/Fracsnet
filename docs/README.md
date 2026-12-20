@@ -8,6 +8,7 @@ This `docs/` folder documents the full ClariDue system architecture, current pro
 2. **[PRODUCTION_READINESS_AUDIT.md](PRODUCTION_READINESS_AUDIT.md)** — Honest gap analysis comparing the current codebase against what is required for real companies and valid, non-demo reviews (rated `P0` / `P1` / `P2`).
 3. **[STEP_BY_STEP_ROADMAP.md](STEP_BY_STEP_ROADMAP.md)** — Actionable Phase 0 → Phase 6 plan with exact files to update, concrete deliverables, and verification gates.
 4. **[DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md)** — Production deployment checklist covering environment variables, PostgreSQL + Alembic, private object storage (S3/R2), live LLM configuration, Docker/cloud hosting, CI/CD, backups, monitoring, and rollback.
+5. **[BETA_LAUNCH_PLAYBOOK.md](BETA_LAUNCH_PLAYBOOK.md)** — Phase 5 beta rollout checklist for piloting ClariDue with 3–5 real companies and 1–2 CAs, feedback scorecard, golden eval protocol, and public launch go/no-go criteria.
 
 ## Related Project Files
 
