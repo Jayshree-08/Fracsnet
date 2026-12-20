@@ -20,15 +20,15 @@ class QuestionnaireGenerationAgent:
         profile: CompanyProfile,
         assessment: Assessment,
     ) -> Questionnaire:
-        # Remove existing questionnaire if regenerating
         existing = (
             db.query(Questionnaire)
             .filter(Questionnaire.assessment_id == assessment.id)
             .first()
         )
         if existing:
-            db.delete(existing)
-            db.flush()
+            # A generated questionnaire owns answers and evidence. Never delete it
+            # implicitly; a new scope belongs to a new assessment/version.
+            return existing
 
         llm = get_llm_provider()
         selected = self._select_applicable_questions(profile, assessment)

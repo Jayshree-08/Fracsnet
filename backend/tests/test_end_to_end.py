@@ -139,9 +139,9 @@ def test_full_end_to_end_workflow_and_isolation(client: TestClient):
     needs_review = [q for q in questions if q["status"] == "Needs Review"]
     assert len(needs_review) >= 2
 
-    # Score should now be > 0 (partial points for Needs Review)
+    # Unverified AI answers are tracked as Needs Review but earn no readiness points.
     score_mid = client.get("/api/assessment/score", headers=headers).json()["latest"]["overall_score"]
-    assert score_mid > 0.0
+    assert score_mid == 0.0
 
     # Approve first AI-extracted answer and confirm score increases
     first_nr = needs_review[0]
@@ -449,11 +449,21 @@ def test_admin_console_rbac_and_workflow(client: TestClient):
             "years_experience": 15,
             "industries": ["Software / IT"],
             "bio": "Verified corporate finance partner for SaaS fundraising.",
-            "is_verified_partner": True,
         },
     )
     assert exp.status_code == 201
-    assert exp.json()["is_verified_partner"] is True
+    assert exp.json()["is_verified_partner"] is False
+    verify_exp = client.patch(
+        f"/api/admin/experts/{exp.json()['id']}/verify",
+        headers=admin_headers,
+        json={
+            "is_verified_partner": True,
+            "verification_evidence": "Checked credential register and current professional membership listing.",
+        },
+    )
+    assert verify_exp.status_code == 200
+    assert verify_exp.json()["is_verified_partner"] is True
+    assert verify_exp.json()["verification_evidence"]
 
     # Admin inspects full read-only company view; owner gets 403
     cid_target = data["companies"][0]["company_id"]

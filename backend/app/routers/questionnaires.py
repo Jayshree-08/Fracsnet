@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session, joinedload
 
 from ..agents.orchestrator import orchestrator
@@ -39,10 +39,24 @@ def _get_active_company_assessment(db: Session, company_id: int) -> tuple[Compan
 
 @router.post("/generate", response_model=QuestionnaireOut, status_code=status.HTTP_201_CREATED)
 def generate_questionnaire(
+    response: Response,
     current_user: User = Depends(require_company_user),
     db: Session = Depends(get_db),
 ):
     company, assessment = _get_active_company_assessment(db, current_user.company_id)
+    existing = (
+        db.query(Questionnaire)
+        .options(
+            joinedload(Questionnaire.questions).joinedload(Question.answer),
+            joinedload(Questionnaire.questions).joinedload(Question.evidences),
+        )
+        .filter(Questionnaire.assessment_id == assessment.id)
+        .first()
+    )
+    if existing:
+        response.status_code = status.HTTP_200_OK
+        return QuestionnaireOut.model_validate(existing)
+
     questionnaire = orchestrator.generate_questionnaire_and_assess(db, company, company.profile, assessment)
 
     log_activity(

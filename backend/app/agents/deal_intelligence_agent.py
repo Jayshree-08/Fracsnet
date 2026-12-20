@@ -286,7 +286,11 @@ class DealIntelligenceAgent:
 
         gross_base_ev = annual_revenue * mults["base"] * quality_adj
         true_value = max(0.0, round((gross_base_ev * readiness_factor) - debt, 0))
-        conservative_floor = max(0.0, round((annual_revenue * mults["low"] * readiness_factor) - debt, 0))
+        revenue_low = profile_revenue_range[0] if profile_revenue_range and revenue_source.startswith("Profile estimate") else annual_revenue
+        revenue_high = profile_revenue_range[1] if profile_revenue_range and revenue_source.startswith("Profile estimate") else annual_revenue
+        valuation_range_low = max(0.0, round((revenue_low * mults["low"] * quality_adj * readiness_factor) - debt, 0))
+        valuation_range_high = max(0.0, round((revenue_high * mults["high"] * quality_adj * readiness_factor) - debt, 0)) if revenue_high is not None else None
+        conservative_floor = valuation_range_low
         upside_2x_value = max(0.0, round(true_value * 2.0, 0))
         full_ready_value = max(0.0, round((annual_revenue * mults["high"] * quality_adj) - debt, 0))
         base_multiple_used = round(mults["base"] * quality_adj, 2)
@@ -346,6 +350,13 @@ class DealIntelligenceAgent:
             "readiness_adjustment_factor": readiness_factor,
             "debt_deducted": debt,
             "conservative_floor": conservative_floor,
+            "valuation_range_low": valuation_range_low,
+            "valuation_range_high": valuation_range_high,
+            "valuation_range_basis": (
+                "Profile revenue range × low/high industry multiples, adjusted for readiness and debt"
+                if revenue_source.startswith("Profile estimate")
+                else "Reported revenue × low/high industry multiples, adjusted for readiness and debt"
+            ),
             "true_risk_adjusted_value": true_value,
             "full_readiness_value": full_ready_value,
             "upside_2x_potential": upside_2x_value,
@@ -405,7 +416,18 @@ class DealIntelligenceAgent:
             "roadmap_steps": roadmap_steps,
             "two_x_scenario": {
                 "target_value": target_value,
+                "current_annual_revenue": valuation.get("annual_revenue_basis"),
                 "required_annual_revenue": revenue_target,
+                "additional_annual_revenue_required": (
+                    max(0.0, round(revenue_target - valuation["annual_revenue_basis"], 0))
+                    if revenue_target is not None and valuation.get("annual_revenue_basis") is not None
+                    else None
+                ),
+                "revenue_multiple_required": (
+                    round(revenue_target / valuation["annual_revenue_basis"], 2)
+                    if revenue_target is not None and valuation.get("annual_revenue_basis", 0) > 0
+                    else None
+                ),
                 "assumption": "Illustrative scenario only: current industry multiple, readiness factor and debt are held constant; no probability or timeline is implied.",
             },
             "funding_use_plan": use_plan,

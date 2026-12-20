@@ -439,6 +439,8 @@ class DocumentIntelligenceAgent:
             best_chunk = None
             best_score = 0.0
             best_hits: List[str] = []
+            best_kw_hits: List[str] = []
+            best_supported = False
 
             kws = list(KEYWORD_INDEX.get(q.question_code, []))
             # Add significant words from expected docs and question text
@@ -451,17 +453,29 @@ class DocumentIntelligenceAgent:
 
             for c in chunks:
                 c_lower = c.content.lower()
-                hits = [t for t in search_terms if t in c_lower]
-                kw_hits = [k for k in kws if k.lower() in c_lower]
+                hits = [t for t in search_terms if self._contains_term(c_lower, t)]
+                kw_hits = [k for k in kws if self._contains_term(c_lower, k.lower())]
                 score = len(kw_hits) * 2.0 + len(hits) * 0.6
-                if score > best_score:
+                has_specific_phrase = any(
+                    len(k.split()) >= 2 or bool(re.search(r"\d", k))
+                    for k in kw_hits
+                )
+                supported = (
+                    len(set(kw_hits)) >= 2
+                    or has_specific_phrase
+                    or (not kws and len(set(hits)) >= 3)
+                )
+                if (supported, score) > (best_supported, best_score):
+                    best_supported = supported
                     best_score = score
                     best_chunk = c
                     best_hits = hits
+                    best_kw_hits = kw_hits
 
-            # In live LLM mode, run semantic check if keyword overlap is weak (0.6..2.5)
+            # Keywords select a candidate only. Weak candidates need a semantic check
+            # in live mode; demo mode leaves them for manual review instead of guessing.
             llm_matched = False
-            if best_chunk and 0.6 <= best_score < 2.6 and llm.mode_label == "live_llm":
+            if best_chunk and not best_supported and best_score > 0 and llm.mode_label == "live_llm":
                 try:
                     raw = llm.complete(
                         'Return JSON only: {"sufficient": true|false, "confidence": 0.0-1.0}. '
@@ -477,9 +491,13 @@ class DocumentIntelligenceAgent:
                     pass
 
             # Require strong evidence threshold so we never invent answers
-            if best_chunk and (best_score >= 2.6 or llm_matched):
+            if best_chunk and (best_supported or llm_matched):
                 snippet = self._extract_best_snippet(best_chunk.content, best_hits)
-                confidence = min(0.94, round(0.52 + (best_score * 0.07), 2))
+                # This is a lexical match indicator, not a calibrated probability.
+                confidence = min(
+                    0.95,
+                    round(0.50 + min(len(set(best_kw_hits)), 3) * 0.08 + min(len(set(best_hits)), 6) * 0.02, 2),
+                )
                 extracted_answer = self._synthesize_answer(q, document, best_chunk.page_or_section, snippet, llm)
 
                 ev = ExtractedEvidence(
@@ -516,6 +534,11 @@ class DocumentIntelligenceAgent:
                 matched_count += 1
 
         return matched_count
+
+    @staticmethod
+    def _contains_term(text: str, term: str) -> bool:
+        escaped = re.escape(term.strip().lower())
+        return bool(escaped and re.search(rf"(?<!\w){escaped}(?!\w)", text))
 
     def _extract_best_snippet(self, content: str, hits: List[str]) -> str:
         lines = [l.strip() for l in content.splitlines() if l.strip()]

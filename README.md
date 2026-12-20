@@ -35,3 +35,10 @@ Open `http://localhost:5173` in your browser. Vite proxies `/api/*` requests dir
 cd backend
 .\.venv\Scripts\python.exe -m pytest -v
 ```
+
+## Production & Process Documentation
+See the **[docs/](docs/README.md)** directory for complete engineering and deployment documentation:
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Current system design, multi-agent flow, 18 DB entities, and API map.
+- [docs/PRODUCTION_READINESS_AUDIT.md](docs/PRODUCTION_READINESS_AUDIT.md) — Gap analysis from local demo to real company production (`P0` / `P1` / `P2`).
+- [docs/STEP_BY_STEP_ROADMAP.md](docs/STEP_BY_STEP_ROADMAP.md) — Phased implementation plan (Phase 0 → Phase 6).
+- [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md) — Cloud topology, env vars, PostgreSQL/Alembic, S3/R2, CI/CD, backups, smoke tests, and rollback.

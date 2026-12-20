@@ -239,6 +239,9 @@ export interface Expert {
   bio: string;
   is_sample_profile: boolean;
   is_verified_partner: boolean;
+  verification_evidence?: string | null;
+  verified_at?: string | null;
+  verified_by_user_id?: number | null;
   hourly_rate_indicative?: string | null;
 }
 

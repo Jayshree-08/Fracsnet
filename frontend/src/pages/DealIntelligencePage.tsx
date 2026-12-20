@@ -279,12 +279,17 @@ export const DealIntelligencePage: React.FC = () => {
             </div>
 
             <div className="rounded-2xl border-2 border-[#3B4A2B] bg-white p-5 shadow-2xs">
-              <p className="text-xs font-bold text-[#2B3620]">What You Are Worth Today</p>
+              <p className="text-xs font-bold text-[#2B3620]">Indicative Base Case</p>
               <p className="mt-2 text-2xl font-bold text-[#2B3620]">
                 {hasValuationBasis ? fmtMoney(val.true_risk_adjusted_value) : 'Unavailable'}
               </p>
+              {hasValuationBasis && (
+                <p className="mt-2 text-xs font-semibold text-[#3B4A2B]">
+                  Illustrative range: {fmtMoney(val.valuation_range_low)} – {val.valuation_range_high == null ? 'not capped' : fmtMoney(val.valuation_range_high)}
+                </p>
+              )}
               <p className="mt-2 text-[11px] text-[#5B6355]">
-                Based on your current <strong>{data.readiness_score}%</strong> readiness score
+                Base multiple and current <strong>{data.readiness_score}%</strong> readiness score. This is a model scenario, not a market valuation.
               </p>
             </div>
 
@@ -294,7 +299,7 @@ export const DealIntelligencePage: React.FC = () => {
                 {hasValuationBasis ? fmtMoney(val.upside_2x_potential) : 'Unavailable'}
               </p>
               <p className="mt-2 text-[11px] text-[#5B6355]">
-                Scenario only; assumes current multiple, readiness factor and debt stay unchanged
+              Scenario only; twice the base case, assuming revenue grows while the multiple, readiness factor and debt stay unchanged
               </p>
             </div>
           </div>
@@ -439,9 +444,14 @@ export const DealIntelligencePage: React.FC = () => {
                 </div>
                 <p className="mt-2 text-[11px] text-[#5B6355]">{fj.two_x_scenario.assumption}</p>
                 {fj.two_x_scenario.required_annual_revenue && (
-                  <p className="mt-1 text-xs font-semibold text-[#3B4A2B]">
-                    Revenue target for 2× under these unchanged assumptions: {fmtMoney(fj.two_x_scenario.required_annual_revenue)} per year.
-                  </p>
+                  <div className="mt-2 rounded-lg border border-[#DCE1D5] bg-[#F8F6F1] p-3 text-xs text-[#42493D]">
+                    <p className="font-semibold text-[#2B3620]">Revenue milestone under this scenario</p>
+                    <p className="mt-1">Reach {fmtMoney(fj.two_x_scenario.required_annual_revenue)} annual revenue to model 2× the base valuation.</p>
+                    {fj.two_x_scenario.additional_annual_revenue_required != null && fj.two_x_scenario.revenue_multiple_required != null && (
+                      <p className="mt-1">That is about {fj.two_x_scenario.revenue_multiple_required}× the current revenue basis, or {fmtMoney(fj.two_x_scenario.additional_annual_revenue_required)} more annual revenue. Baseline: {val.revenue_source}.</p>
+                    )}
+                    <p className="mt-1 text-[11px] text-[#5B6355]">This is a target calculation, not a forecast. Set a timeline and operating plan using your actual pricing, customer count, retention and capacity.</p>
+                  </div>
                 )}
                 <div className="mt-4 space-y-2">
                   <h4 className="text-xs font-bold text-[#1F241D]">Company-specific steps to improve deal readiness</h4>

@@ -205,6 +205,9 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
-  toggleAdminExpertVerify: (expertId: number) =>
-    request<any>(`/api/admin/experts/${expertId}/verify`, { method: 'PATCH' }),
+  updateAdminExpertVerification: (expertId: number, body: { is_verified_partner: boolean; verification_evidence?: string }) =>
+    request<any>(`/api/admin/experts/${expertId}/verify`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
 };

@@ -33,7 +33,6 @@ export const AdminPage: React.FC = () => {
     industries: 'Software / IT, Finance',
     bio: '',
     hourly_rate_indicative: '$300 / hr',
-    is_verified_partner: true,
   });
 
   const loadOverview = useCallback(async () => {
@@ -55,9 +54,21 @@ export const AdminPage: React.FC = () => {
     await loadOverview();
   };
 
-  const handleToggleVerify = async (expertId: number) => {
-    await api.toggleAdminExpertVerify(expertId);
-    await loadOverview();
+  const handleToggleVerify = async (expert: any) => {
+    const is_verified_partner = !expert.is_verified_partner;
+    const verification_evidence = is_verified_partner
+      ? window.prompt('Describe the credentials and source independently checked (at least 20 characters):')
+      : undefined;
+    if (is_verified_partner && !verification_evidence) return;
+    try {
+      await api.updateAdminExpertVerification(expert.id, {
+        is_verified_partner,
+        verification_evidence: verification_evidence || undefined,
+      });
+      await loadOverview();
+    } catch (err: any) {
+      alert(err.message || 'Could not update adviser verification.');
+    }
   };
 
   const handleInspectCompany = async (companyId: number) => {
@@ -91,7 +102,6 @@ export const AdminPage: React.FC = () => {
       industries: 'Software / IT, Finance',
       bio: '',
       hourly_rate_indicative: '$300 / hr',
-      is_verified_partner: true,
     });
     await loadOverview();
   };
@@ -314,7 +324,7 @@ export const AdminPage: React.FC = () => {
             <div>
               <h2 className="text-base font-bold text-[#1F241D]">Manage Experts & CA Partners</h2>
               <p className="text-xs text-[#5B6355]">
-                Verify advisor profiles or add new Chartered Accountants & legal consultants.
+                New adviser profiles are unverified. Record the credential source reviewed before marking a profile verified.
               </p>
             </div>
             <button
@@ -338,9 +348,14 @@ export const AdminPage: React.FC = () => {
                     {exp.specialty} · {exp.country}
                   </p>
                   <p className="mt-1 text-[11px] text-[#5B6355]">{exp.qualifications}</p>
+                  {exp.verification_evidence && (
+                    <p className="mt-1 text-[11px] text-[#5B6355]">
+                      {exp.is_verified_partner ? 'Verification record' : 'Previous review record'}{exp.verified_at ? ` (${new Date(exp.verified_at).toLocaleDateString()})` : ''}: {exp.verification_evidence}
+                    </p>
+                  )}
                 </div>
                 <button
-                  onClick={() => handleToggleVerify(exp.id)}
+                  onClick={() => handleToggleVerify(exp)}
                   className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-semibold cursor-pointer ${
                     exp.is_verified_partner
                       ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
@@ -348,7 +363,7 @@ export const AdminPage: React.FC = () => {
                   }`}
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  <span>{exp.is_verified_partner ? 'Verified Partner' : 'Mark Verified'}</span>
+                  <span>{exp.is_verified_partner ? 'Revoke Verification' : 'Record Verification'}</span>
                 </button>
               </div>
             ))}
@@ -366,6 +381,7 @@ export const AdminPage: React.FC = () => {
                 <X className="h-5 w-5" />
               </button>
             </div>
+            <p className="mt-2 text-[11px] text-[#5B6355]">This profile will be listed as unverified until an admin records an independent credential review.</p>
             <form onSubmit={handleAddExpert} className="mt-4 space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <input

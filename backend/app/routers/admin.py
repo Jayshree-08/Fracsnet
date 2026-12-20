@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
@@ -40,7 +41,11 @@ class AdminExpertCreate(BaseModel):
     industries: List[str] = ["Software / IT"]
     bio: str = Field(min_length=5)
     hourly_rate_indicative: Optional[str] = None
-    is_verified_partner: bool = True
+
+
+class AdminExpertVerificationUpdate(BaseModel):
+    is_verified_partner: bool
+    verification_evidence: Optional[str] = Field(default=None, min_length=20, max_length=2000)
 
 
 @router.get("/overview")
@@ -189,8 +194,8 @@ def add_expert_profile(
         industries=payload.industries,
         bio=payload.bio.strip(),
         hourly_rate_indicative=payload.hourly_rate_indicative,
-        is_sample_profile=not payload.is_verified_partner,
-        is_verified_partner=payload.is_verified_partner,
+        is_sample_profile=False,
+        is_verified_partner=False,
     )
     db.add(expert)
     db.commit()
@@ -201,14 +206,26 @@ def add_expert_profile(
 @router.patch("/experts/{expert_id}/verify", response_model=ExpertOut)
 def toggle_expert_verification(
     expert_id: int,
-    _: User = Depends(require_admin_user),
+    payload: AdminExpertVerificationUpdate,
+    current_user: User = Depends(require_admin_user),
     db: Session = Depends(get_db),
 ):
     expert = db.query(Expert).filter(Expert.id == expert_id).first()
     if not expert:
         raise HTTPException(status_code=404, detail="Expert not found.")
-    expert.is_verified_partner = not expert.is_verified_partner
-    expert.is_sample_profile = not expert.is_verified_partner
+    if payload.is_verified_partner:
+        evidence = (payload.verification_evidence or "").strip()
+        if len(evidence) < 20:
+            raise HTTPException(
+                status_code=400,
+                detail="Record at least 20 characters describing the credentials and source independently checked.",
+            )
+        expert.is_verified_partner = True
+        expert.verification_evidence = evidence
+        expert.verified_at = datetime.now(timezone.utc)
+        expert.verified_by_user_id = current_user.id
+    else:
+        expert.is_verified_partner = False
     db.commit()
     db.refresh(expert)
     return ExpertOut.model_validate(expert)

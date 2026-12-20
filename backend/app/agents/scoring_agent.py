@@ -88,7 +88,13 @@ class ReadinessScoringEngine:
 
             has_evidence = q.id in evidence_question_ids
             ans = answers_by_question.get(q.id)
-            if has_evidence or (ans and ans.source_document_id):
+            verified_with_source = bool(
+                ans
+                and ans.verification_status in ("Verified", "Manual")
+                and ans.answer_text
+                and (has_evidence or ans.source_document_id)
+            )
+            if verified_with_source:
                 evidence_backed_count += 1
 
             if q.status == "Answered":
@@ -103,10 +109,7 @@ class ReadinessScoringEngine:
                 cat_bucket["earned"] += earned
             elif q.status == "Needs Review":
                 counts["needs_review"] += 1
-                # AI-extracted answer awaiting verification receives partial credit (55%)
-                earned = weight * 0.55
-                total_earned_weight += earned
-                cat_bucket["earned"] += earned
+                # Unverified AI suggestions are tracked, but never increase readiness.
             elif q.status == "Critical Missing":
                 counts["critical_missing"] += 1
                 cat_bucket["critical_missing"] += 1
@@ -152,7 +155,7 @@ class ReadinessScoringEngine:
             f"Total Applicable Weighted Points {round(total_applicable_weight, 2)}) × 100 = {overall}%. "
             "Weights: Critical=5, High=4, Medium=2, Low=1. "
             "Scoring rules: Verified answer with document evidence = 100% weight; Verified manual answer without uploaded doc = 85%; "
-            "AI-extracted awaiting verification = 55%; Unanswered/Critical Missing = 0%; "
+            "AI-extracted awaiting verification = 0% until human approval; Unanswered/Critical Missing = 0%; "
             "Justified Non-applicable items are excluded from the denominator. "
             "DISCLAIMER: This score is a preliminary internal readiness indicator, NOT a legally certified due diligence opinion, audit opinion, credit rating, or investment recommendation."
         )

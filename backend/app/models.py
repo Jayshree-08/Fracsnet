@@ -288,6 +288,9 @@ class Expert(Base):
     bio = Column(Text, nullable=False)
     is_sample_profile = Column(Boolean, default=True)
     is_verified_partner = Column(Boolean, default=False)
+    verification_evidence = Column(Text, nullable=True)
+    verified_at = Column(DateTime(timezone=True), nullable=True)
+    verified_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     hourly_rate_indicative = Column(String(80), nullable=True)
 
 

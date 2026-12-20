@@ -147,9 +147,9 @@ class ValidationAndGapAgent:
                             gap_type=gap_type,
                             severity="High" if q.importance == "Critical" else "Medium",
                             requirement_type=q.requirement_type,
-                            title=f"Verify AI-extracted answer for {q.question_code} ({int(ans.ai_confidence * 100)}% confidence)",
+                            title=f"Verify AI-extracted answer for {q.question_code} (match indicator: {int(ans.ai_confidence * 100)}%)",
                             what_is_missing=f"AI located evidence in {ans.source_document_name or 'uploaded file'}, awaiting human verification.",
-                            why_it_matters="Unverified AI extractions do not count as confirmed diligence representations.",
+                            why_it_matters="Unverified AI extractions do not count as confirmed diligence representations. The match indicator is a heuristic, not a probability.",
                             required_document=", ".join(q.expected_documents or []),
                             recommended_resolution=f"Inspect the cited snippet in Questionnaire for {q.question_code}, edit if needed, and click Approve.",
                         )

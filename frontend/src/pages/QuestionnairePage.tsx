@@ -242,16 +242,12 @@ export const QuestionnairePage: React.FC = () => {
               <Plus className="h-3.5 w-3.5" />
               <span>Add Custom Question</span>
             </button>
-            <button
-              onClick={handleGenerate}
-              disabled={regenerating}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#3B4A2B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#2B3620] cursor-pointer"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${regenerating ? 'animate-spin' : ''}`} />
-              <span>{regenerating ? 'Regenerating...' : 'Regenerate Scope'}</span>
-            </button>
           </div>
         </div>
+
+        <p className="mt-3 text-[11px] text-[#5B6355]">
+          This scope is fixed for this assessment so completed answers and evidence stay attached. Start a new assessment to generate a different scope.
+        </p>
 
         <div className="mt-5">
           <div className="mb-1.5 flex items-center justify-between text-xs">
@@ -451,11 +447,12 @@ export const QuestionnairePage: React.FC = () => {
                         </span>
                         <div className="flex items-center gap-2">
                           <span className="rounded bg-white px-2 py-0.5 font-semibold text-[#3B4A2B]">
-                            Confidence: {Math.round((ans.ai_confidence || 0) * 100)}%
+                            Match indicator: {Math.round((ans.ai_confidence || 0) * 100)}%
                           </span>
                           <StatusBadge value={ans.verification_status} />
                         </div>
                       </div>
+                      <p className="text-xs text-[#65705C]">Automated heuristic for prioritizing review; it is not a probability that the answer is correct.</p>
                       {ans.evidence_snippet && (
                         <blockquote className="rounded-lg bg-white p-3 italic text-[#42493D] border border-[#DCE1D5]">
                           "{ans.evidence_snippet}"

@@ -125,7 +125,7 @@ export const ExpertsPage: React.FC = () => {
                   {exp.specialty}
                 </span>
                 <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                  {exp.is_verified_partner ? 'Verified Partner' : 'Sample Profile'}
+                  {exp.is_verified_partner ? 'Credential Review Recorded' : exp.is_sample_profile ? 'Sample Profile · Unverified' : 'Unverified Profile'}
                 </span>
               </div>
 
@@ -137,6 +137,11 @@ export const ExpertsPage: React.FC = () => {
                   <MapPin className="h-3.5 w-3.5 text-[#4B5D38]" />
                   <span>{exp.country}</span>
                 </p>
+                {exp.is_verified_partner && exp.verification_evidence && (
+                  <p className="text-[11px] text-[#5B6355]">
+                    Review recorded{exp.verified_at ? ` ${new Date(exp.verified_at).toLocaleDateString()}` : ''}: {exp.verification_evidence}
+                  </p>
+                )}
                 <p className="flex items-center gap-1.5">
                   <Award className="h-3.5 w-3.5 text-[#4B5D38]" />
                   <span>{exp.qualifications}</span>

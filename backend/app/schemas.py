@@ -337,6 +337,9 @@ class ExpertOut(BaseModel):
     bio: str
     is_sample_profile: bool
     is_verified_partner: bool
+    verification_evidence: Optional[str] = None
+    verified_at: Optional[datetime] = None
+    verified_by_user_id: Optional[int] = None
     hourly_rate_indicative: Optional[str] = None
 
 

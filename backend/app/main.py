@@ -22,9 +22,7 @@ settings = get_settings()
 
 
 def _run_safe_sqlite_migrations():
-    """Add new columns safely to existing SQLite databases without losing data."""
-    if not settings.DATABASE_URL.startswith("sqlite"):
-        return
+    """Add new columns safely to existing databases without losing data."""
     migrations = {
         "assessments": [
             ("target_raise_amount", "FLOAT"),
@@ -40,8 +38,28 @@ def _run_safe_sqlite_migrations():
             ("word_count", "INTEGER DEFAULT 0"),
             ("extracted_metrics", "JSON"),
         ],
+        "experts": [
+            ("verification_evidence", "TEXT"),
+            ("verified_at", "DATETIME"),
+            ("verified_by_user_id", "INTEGER"),
+        ],
     }
     with engine.begin() as conn:
+        if not settings.DATABASE_URL.startswith("sqlite"):
+            postgres_types = {
+                "verification_evidence": "TEXT",
+                "verified_at": "TIMESTAMPTZ",
+                "verified_by_user_id": "INTEGER",
+            }
+            for col_name, col_type in postgres_types.items():
+                conn.execute(text(
+                    f"ALTER TABLE experts ADD COLUMN IF NOT EXISTS {col_name} {col_type}"
+                ))
+            conn.execute(text(
+                "UPDATE experts SET is_verified_partner = FALSE "
+                "WHERE is_verified_partner = TRUE AND verification_evidence IS NULL"
+            ))
+            return
         for table, cols in migrations.items():
             existing = {
                 row[1]
@@ -57,6 +75,11 @@ def _run_safe_sqlite_migrations():
         conn.execute(text("UPDATE documents SET depth_score = 0.0 WHERE depth_score IS NULL"))
         conn.execute(text("UPDATE documents SET word_count = 0 WHERE word_count IS NULL"))
         conn.execute(text("UPDATE documents SET extracted_metrics = '{}' WHERE extracted_metrics IS NULL"))
+        # Old "verified" labels had no supporting review record, so remove them.
+        conn.execute(text(
+            "UPDATE experts SET is_verified_partner = 0 "
+            "WHERE is_verified_partner = 1 AND verification_evidence IS NULL"
+        ))
 
 
 # Initialize database tables and apply safe column migrations
