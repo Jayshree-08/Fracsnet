@@ -10,6 +10,7 @@ from ..models import (
     GapFinding,
     Question,
     Questionnaire,
+    Recommendation,
 )
 
 
@@ -45,8 +46,16 @@ class ValidationAndGapAgent:
             for g in db.query(GapFinding).filter(GapFinding.assessment_id == assessment.id).all()
             if g.is_resolved
         }
+        # Unlink Recommendation.gap_id before deleting GapFinding rows so PostgreSQL
+        # foreign-key constraints do not fail while RecommendationActionAgent preserves
+        # each recommendation's prior status in the next step.
+        db.query(Recommendation).filter(Recommendation.assessment_id == assessment.id).update(
+            {Recommendation.gap_id: None}, synchronize_session=False
+        )
         # Recompute findings from current evidence while retaining matching resolutions.
-        db.query(GapFinding).filter(GapFinding.assessment_id == assessment.id).delete()
+        db.query(GapFinding).filter(GapFinding.assessment_id == assessment.id).delete(
+            synchronize_session=False
+        )
         db.flush()
 
         findings: List[GapFinding] = []
