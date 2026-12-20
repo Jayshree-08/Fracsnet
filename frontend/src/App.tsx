@@ -10,6 +10,7 @@ import { DocumentsPage } from './pages/DocumentsPage';
 import { ExpertsPage } from './pages/ExpertsPage';
 import { GapAnalysisPage } from './pages/GapAnalysisPage';
 import { LandingPage } from './pages/LandingPage';
+import { LegalPage } from './pages/LegalPage';
 import { LoginPage } from './pages/LoginPage';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { QuestionnairePage } from './pages/QuestionnairePage';
@@ -51,6 +52,9 @@ export function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<LandingPage />} />
+          <Route path="/privacy" element={<LegalPage kind="privacy" />} />
+          <Route path="/terms" element={<LegalPage kind="terms" />} />
+          <Route path="/ai-disclaimer" element={<LegalPage kind="disclaimer" />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route

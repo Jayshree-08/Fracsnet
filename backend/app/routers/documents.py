@@ -20,6 +20,7 @@ from ..models import (
     User,
 )
 from ..schemas import DocumentDetailOut, DocumentOut
+from ..security import validate_uploaded_file_content
 from .companies import log_activity
 
 router = APIRouter(prefix="/api/documents", tags=["Document Center"])
@@ -84,6 +85,11 @@ async def upload_documents(
                 detail=f"Unsupported file type '{ext}' for {filename}. Allowed: PDF, DOCX, XLSX, CSV, TXT.",
             )
         dest, file_size = await _save_upload_to_disk(current_user.company_id, f, max_bytes)
+        try:
+            validate_uploaded_file_content(dest, ext)
+        except Exception:
+            dest.unlink(missing_ok=True)
+            raise
         doc = Document(
             company_id=current_user.company_id,
             filename=filename,
@@ -284,6 +290,11 @@ async def replace_document(
     new_path, file_size = await _save_upload_to_disk(
         current_user.company_id, file, settings.MAX_UPLOAD_MB * 1024 * 1024
     )
+    try:
+        validate_uploaded_file_content(new_path, ext)
+    except Exception:
+        new_path.unlink(missing_ok=True)
+        raise
     try:
         doc.filename = filename
         doc.stored_filename = str(new_path)

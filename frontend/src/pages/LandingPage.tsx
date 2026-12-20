@@ -198,8 +198,15 @@ export const LandingPage: React.FC = () => {
       </section>
 
       <footer className="border-t border-[#E1E6DA] bg-[#F8F6F1] py-6 text-center text-xs text-[#5B6355]">
-        ClariDue Corporate Due Diligence Platform · Readiness scores are preliminary internal indicators,
-        not certified legal or audit opinions.
+        <div>
+          ClariDue Corporate Due Diligence Platform · Readiness scores are preliminary internal indicators,
+          not certified legal or audit opinions.
+        </div>
+        <div className="mt-2 flex items-center justify-center gap-4 text-[#4B5D38]">
+          <Link to="/privacy" className="hover:underline">Privacy Policy</Link>
+          <Link to="/terms" className="hover:underline">Terms of Service</Link>
+          <Link to="/ai-disclaimer" className="hover:underline">AI & Valuation Disclaimer</Link>
+        </div>
       </footer>
     </div>
   );
