@@ -1,10 +1,12 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from .config import get_settings
 from .database import Base, SessionLocal, engine
+from .observability import RequestContextMiddleware, configure_logging, init_sentry
 from .security import SecurityHeadersMiddleware
 from .routers import (
     admin,
@@ -20,6 +22,8 @@ from .routers import (
 from .routers.experts import ensure_sample_experts_seeded
 
 settings = get_settings()
+configure_logging(settings.LOG_LEVEL)
+init_sentry(settings.SENTRY_DSN, settings.APP_ENV)
 
 
 def _run_safe_sqlite_migrations():
@@ -104,6 +108,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(RequestContextMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(
     CORSMiddleware,
@@ -131,3 +136,27 @@ def health_check():
         "app": settings.APP_NAME,
         "ai_mode": "live_llm" if settings.is_live_llm_configured else "demo",
     }
+
+
+@app.get("/api/health/live")
+def liveness_check():
+    return {"status": "ok"}
+
+
+@app.get("/api/health/ready")
+def readiness_check():
+    db_status = "ok"
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+    except Exception:
+        db_status = "error"
+
+    payload = {
+        "status": "ok" if db_status == "ok" else "degraded",
+        "app": settings.APP_NAME,
+        "database": db_status,
+        "storage_backend": settings.STORAGE_BACKEND.strip().lower(),
+        "ai_mode": "live_llm" if settings.is_live_llm_configured else "demo",
+    }
+    return JSONResponse(status_code=200 if db_status == "ok" else 503, content=payload)
