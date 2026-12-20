@@ -62,8 +62,28 @@ export const DocumentsPage: React.FC = () => {
     setError(null);
     setUploading(true);
     try {
-      await api.uploadDocuments(Array.from(fileList), category, true);
+      const uploaded = await api.uploadDocuments(Array.from(fileList), category, true, true);
       await loadAll();
+
+      // Poll while background analysis completes (prevents gateway timeouts in Live AI Mode)
+      const needsPoll = uploaded.some(
+        (d: any) => d.processing_status === 'Queued' || d.processing_status === 'Processing'
+      );
+      if (needsPoll) {
+        const pendingIds = new Set(uploaded.map((d: any) => d.id));
+        for (let attempt = 0; attempt < 45; attempt++) {
+          await new Promise((res) => setTimeout(res, 2000));
+          const latestDocs = await api.listDocuments();
+          setDocs(latestDocs);
+          const stillBusy = latestDocs.some(
+            (d: any) =>
+              pendingIds.has(d.id) &&
+              (d.processing_status === 'Queued' || d.processing_status === 'Processing')
+          );
+          if (!stillBusy) break;
+        }
+        await loadAll();
+      }
       await refreshDashboard();
     } catch (e: any) {
       setError(e.message || 'Upload failed.');

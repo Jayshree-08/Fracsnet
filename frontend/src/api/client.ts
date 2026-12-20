@@ -89,11 +89,12 @@ export const api = {
     ),
 
   // Documents
-  uploadDocuments: (files: File[], category: string, autoAnalyze = true) => {
+  uploadDocuments: (files: File[], category: string, autoAnalyze = true, asyncProcess = true) => {
     const fd = new FormData();
     files.forEach((f) => fd.append('files', f));
     fd.append('category', category);
     fd.append('auto_analyze', String(autoAnalyze));
+    fd.append('async_process', String(asyncProcess));
     return request<any[]>('/api/documents/upload', { method: 'POST', body: fd });
   },
   listDocuments: () => request<any[]>('/api/documents'),
