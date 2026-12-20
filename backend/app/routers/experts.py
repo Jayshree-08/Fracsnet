@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from ..auth import require_company_user
+from ..config import get_settings
 from ..data.sample_experts import SAMPLE_EXPERTS
 from ..database import get_db
 from ..models import Assessment, ConsultationRequest, Expert, User
@@ -13,6 +14,10 @@ router = APIRouter(prefix="/api/experts", tags=["Expert / CA Connection"])
 
 
 def ensure_sample_experts_seeded(db: Session):
+    settings = get_settings()
+    if settings.APP_ENV.strip().lower() in {"prod", "production"}:
+        # Never seed fictional sample experts in real production environments.
+        return
     if db.query(Expert).count() == 0:
         for item in SAMPLE_EXPERTS:
             db.add(Expert(**item))

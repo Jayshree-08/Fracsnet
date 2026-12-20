@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     LLM_API_KEY: str = ""
     LLM_MODEL: str = "gpt-4o-mini"
     LLM_BASE_URL: str = "https://api.openai.com/v1"
+    LLM_TIMEOUT_SECONDS: float = 45.0
+    LLM_MAX_RETRIES: int = 2
+    ALLOW_DEMO_IN_PRODUCTION: bool = False
 
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173"
 
@@ -36,6 +39,11 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "Production requires a SECRET_KEY of at least 32 characters; "
                     "the development fallback is not allowed."
+                )
+            if not self.ALLOW_DEMO_IN_PRODUCTION and not self.is_live_llm_configured:
+                raise ValueError(
+                    "Production requires a live LLM provider (LLM_PROVIDER != 'demo' and non-empty "
+                    "LLM_API_KEY). Set ALLOW_DEMO_IN_PRODUCTION=true only for intentional demo deployments."
                 )
         return self
 

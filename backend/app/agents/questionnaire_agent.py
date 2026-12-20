@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timezone
 from typing import Dict, List
 from sqlalchemy.orm import Session
@@ -5,6 +6,8 @@ from sqlalchemy.orm import Session
 from ..data.question_bank import QUESTION_BANK
 from ..models import Assessment, Company, CompanyProfile, Question, Questionnaire
 from .llm_provider import get_llm_provider, try_parse_json
+
+logger = logging.getLogger(__name__)
 
 
 class QuestionnaireGenerationAgent:
@@ -187,8 +190,9 @@ class QuestionnaireGenerationAgent:
                     [{"role": "user", "content": base_summary}],
                 )
                 return resp.strip()
-            except Exception:
-                return base_summary
+            except Exception as exc:
+                logger.warning("Live LLM tailoring summary failed: %s", exc)
+                return f"[Rule-based summary — live AI summary unavailable] {base_summary}"
         return f"[Demo AI Mode] {base_summary}"
 
     def _generate_live_llm_bonus_questions(
@@ -210,6 +214,6 @@ class QuestionnaireGenerationAgent:
             parsed = try_parse_json(raw)
             if isinstance(parsed, list):
                 return parsed[:2]
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Live LLM bonus question generation failed: %s", exc)
         return []
