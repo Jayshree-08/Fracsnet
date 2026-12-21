@@ -59,12 +59,21 @@ class DocumentIntelligenceAgent:
         if ext == "pdf":
             reader = PdfReader(str(file_path))
             page_count = max(1, len(reader.pages))
+            ocr_pages_used = 0
+            max_ocr_pages = 25
             for idx, page in enumerate(reader.pages, start=1):
                 txt = (page.extract_text() or "").strip()
+                label = f"Page {idx}"
+                if len(txt) < 30 and ocr_pages_used < max_ocr_pages:
+                    ocr_txt = self._ocr_pdf_page(file_path, idx - 1)
+                    if ocr_txt:
+                        txt = ocr_txt
+                        label = f"Page {idx} (OCR)"
+                        ocr_pages_used += 1
                 if txt:
-                    full_parts.append(f"[Page {idx}]\n{txt}")
+                    full_parts.append(f"[{label}]\n{txt}")
                     for sub in self._split_text(txt, max_len=1200):
-                        chunks.append((f"Page {idx}", sub))
+                        chunks.append((label, sub))
 
         elif ext == "docx":
             doc = DocxDocument(str(file_path))
@@ -124,6 +133,40 @@ class DocumentIntelligenceAgent:
         if not chunks and full_text:
             chunks = [("Page 1", full_text[:1200])]
         return full_text, chunks, page_count
+
+    def _ocr_pdf_page(self, file_path: Path, page_index: int) -> str:
+        """
+        OCR fallback for scanned/image-only PDF pages using pypdfium2 + Tesseract.
+        Lazy-imported so environments without Tesseract degrade gracefully without crashing.
+        """
+        try:
+            import pypdfium2 as pdfium
+            import pytesseract
+        except ImportError:
+            logger.info("OCR packages (pypdfium2/pytesseract) not installed; skipping OCR for %s page %s.", file_path.name, page_index + 1)
+            return ""
+
+        pdf = None
+        page = None
+        bitmap = None
+        try:
+            pdf = pdfium.PdfDocument(str(file_path))
+            if page_index < 0 or page_index >= len(pdf):
+                return ""
+            page = pdf[page_index]
+            bitmap = page.render(scale=2.0)
+            image = bitmap.to_pil().convert("L")
+            return (pytesseract.image_to_string(image) or "").strip()
+        except Exception as exc:
+            logger.warning("OCR failed for %s page %s: %s", file_path.name, page_index + 1, exc)
+            return ""
+        finally:
+            if bitmap is not None:
+                bitmap.close()
+            if page is not None:
+                page.close()
+            if pdf is not None:
+                pdf.close()
 
     def _split_text(self, text: str, max_len: int = 1200) -> List[str]:
         if len(text) <= max_len:
