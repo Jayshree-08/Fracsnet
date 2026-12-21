@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ExternalLink,
   FileText,
+  Loader2,
   MessageSquarePlus,
   Search,
   Send,
@@ -33,6 +34,7 @@ export const AssistantPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   const loadConversations = useCallback(async (q?: string) => {
@@ -88,11 +90,16 @@ export const AssistantPage: React.FC = () => {
     const text = (promptText ?? input).trim();
     if (!text || !activeConv || sending) return;
     setSending(true);
+    setError(null);
     if (!promptText) setInput('');
     try {
       const pair = await api.sendChatMessage(activeConv.id, text);
       setMessages((prev) => [...prev, ...pair]);
-      await loadConversations(searchQuery);
+      setSending(false);
+      // Refresh sidebar list in the background without holding the loading banner open
+      loadConversations(searchQuery).catch(() => {});
+    } catch (err: any) {
+      setError(err?.message || 'Clari AI could not complete this request. Please try again.');
     } finally {
       setSending(false);
     }
@@ -100,12 +107,16 @@ export const AssistantPage: React.FC = () => {
 
   const handleConfirm = async (msgId: number, confirm: boolean) => {
     setSending(true);
+    setError(null);
     try {
       const followup = await api.confirmChatAction(msgId, confirm);
       setMessages((prev) =>
         prev.map((m) => (m.id === msgId ? { ...m, action_confirmed: true } : m)).concat(followup)
       );
-      if (confirm) await refreshDashboard();
+      setSending(false);
+      if (confirm) await refreshDashboard().catch(() => {});
+    } catch (err: any) {
+      setError(err?.message || 'Unable to confirm action. Please try again.');
     } finally {
       setSending(false);
     }
@@ -288,8 +299,21 @@ export const AssistantPage: React.FC = () => {
           ))}
 
           {sending && (
-            <div className="text-xs font-medium text-[#5B6355] animate-pulse">
-              Clari AI is retrieving evidence and analyzing your assessment...
+            <div className="inline-flex items-center gap-2 rounded-xl border border-[#DCE1D5] bg-white px-3.5 py-2 text-xs font-medium text-[#5B6355]">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#3B4A2B]" />
+              <span>Clari AI is retrieving evidence and analyzing your assessment...</span>
+            </div>
+          )}
+          {error && (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800">
+              <span>{error}</span>
+              <button
+                type="button"
+                onClick={() => setError(null)}
+                className="font-semibold hover:underline cursor-pointer"
+              >
+                Dismiss
+              </button>
             </div>
           )}
           <div ref={bottomRef} />

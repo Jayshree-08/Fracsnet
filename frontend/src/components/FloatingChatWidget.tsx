@@ -5,8 +5,8 @@ import {
   CheckCircle2,
   ExternalLink,
   FileText,
+  Loader2,
   Maximize2,
-  MessageSquare,
   Send,
   Sparkles,
   X,
@@ -229,8 +229,8 @@ export const FloatingChatWidget: React.FC = () => {
             ))}
 
             {sending && (
-              <div className="flex items-center gap-2 text-xs text-[#5B6355]">
-                <MessageSquare className="h-3.5 w-3.5 animate-pulse" />
+              <div className="inline-flex items-center gap-2 rounded-lg border border-[#DCE1D5] bg-white px-3 py-1.5 text-xs text-[#5B6355]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#3B4A2B]" />
                 <span>Clari AI is analyzing your assessment...</span>
               </div>
             )}

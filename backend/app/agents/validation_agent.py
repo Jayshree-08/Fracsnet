@@ -212,7 +212,7 @@ class ValidationAndGapAgent:
         # Compare distinct currency/large numbers across different documents for same question
         doc_numbers: Dict[int, set] = {}
         for ev in evidences:
-            nums = set(re.findall(r"(?:\$|£|€)\s?\d[\d,\.]*[kKmMbB]?", ev.snippet))
+            nums = set(re.findall(r"[-−]?\s*(?:[$£€])\s*\d{1,3}(?:,\d{3})*(?:\.\d+)?[kKmMbB]?|[-−]?\s*(?:[$£€])\s*\d+(?:\.\d+)?[kKmMbB]?", ev.snippet))
             if nums:
                 doc_numbers.setdefault(ev.document_id, set()).update(nums)
         if len(doc_numbers) >= 2:

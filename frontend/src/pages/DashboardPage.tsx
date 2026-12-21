@@ -26,15 +26,95 @@ import { useAuth } from '../context/AuthContext';
 export const DashboardPage: React.FC = () => {
   const { dashboard, refreshDashboard } = useAuth();
   const [generating, setGenerating] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
+
+  const loadDashboard = async () => {
+    setLoadError(null);
+    setRetrying(true);
+    try {
+      await refreshDashboard();
+    } catch (err: any) {
+      setLoadError(err?.message || 'Unable to load dashboard data. Please retry.');
+    } finally {
+      setRetrying(false);
+    }
+  };
 
   useEffect(() => {
-    refreshDashboard();
+    loadDashboard();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshDashboard]);
 
   if (!dashboard) {
+    if (loadError) {
+      return (
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-8 text-center text-sm text-red-800">
+          <p className="font-semibold">Could not load company dashboard</p>
+          <p className="mt-1 text-xs">{loadError}</p>
+          <button
+            onClick={loadDashboard}
+            disabled={retrying}
+            className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#3B4A2B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2B3620] disabled:opacity-60 cursor-pointer"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${retrying ? 'animate-spin' : ''}`} />
+            <span>{retrying ? 'Retrying...' : 'Retry Loading Dashboard'}</span>
+          </button>
+        </div>
+      );
+    }
+
     return (
-      <div className="rounded-xl border border-[#DCE1D5] bg-white p-8 text-center text-sm text-[#5B6355]">
-        Loading company intelligence dashboard...
+      <div className="space-y-6 animate-pulse" aria-busy="true" aria-label="Loading dashboard">
+        <div className="grid gap-5 lg:grid-cols-12">
+          <div className="rounded-2xl border border-[#DCE1D5] bg-white p-6 lg:col-span-7 space-y-5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="h-11 w-11 rounded-xl bg-[#EEF2E8]" />
+                <div className="space-y-2">
+                  <div className="h-5 w-40 rounded bg-[#E8ECE2]" />
+                  <div className="h-3 w-56 rounded bg-[#F0F2EC]" />
+                </div>
+              </div>
+              <div className="h-6 w-24 rounded-full bg-[#EEF2E8]" />
+            </div>
+            <div className="grid grid-cols-2 gap-3 rounded-xl bg-[#F8F6F1] p-4 sm:grid-cols-4">
+              {[1, 2, 3, 4].map((i) => (
+                <div key={i} className="space-y-2">
+                  <div className="h-3 w-16 rounded bg-[#E8ECE2]" />
+                  <div className="h-4 w-20 rounded bg-[#DCE1D5]" />
+                </div>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-2.5">
+              <div className="h-9 w-36 rounded-lg bg-[#E8ECE2]" />
+              <div className="h-9 w-32 rounded-lg bg-[#F0F2EC]" />
+              <div className="h-9 w-36 rounded-lg bg-[#F0F2EC]" />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-center rounded-2xl border border-[#DCE1D5] bg-white p-6 lg:col-span-5">
+            <div className="flex flex-col items-center gap-3">
+              <div className="h-32 w-32 rounded-full border-8 border-[#EEF2E8]" />
+              <div className="h-3 w-36 rounded bg-[#E8ECE2]" />
+              <p className="text-xs font-medium text-[#5B6355]">Loading company intelligence dashboard...</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
+          {[1, 2, 3, 4, 5, 6].map((i) => (
+            <div key={i} className="rounded-xl border border-[#DCE1D5] bg-white p-4 space-y-2">
+              <div className="h-3 w-20 rounded bg-[#F0F2EC]" />
+              <div className="h-6 w-12 rounded bg-[#E8ECE2]" />
+            </div>
+          ))}
+        </div>
+
+        <div className="grid gap-5 lg:grid-cols-12">
+          <div className="h-64 rounded-2xl border border-[#DCE1D5] bg-white p-6 lg:col-span-7" />
+          <div className="h-64 rounded-2xl border border-[#DCE1D5] bg-white p-6 lg:col-span-5" />
+        </div>
       </div>
     );
   }

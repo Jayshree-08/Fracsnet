@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Download, Info } from 'lucide-react';
+import { Download, Info, Loader2 } from 'lucide-react';
 import {
   CartesianGrid,
   Line,
@@ -17,6 +17,7 @@ export const ReadinessScorePage: React.FC = () => {
   const [latest, setLatest] = useState<ScoreRecord | null>(null);
   const [history, setHistory] = useState<any[]>([]);
   const [downloading, setDownloading] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -59,21 +60,33 @@ export const ReadinessScorePage: React.FC = () => {
           </div>
         </div>
 
-        <button
-          onClick={async () => {
-            setDownloading(true);
-            try {
-              await api.downloadPdfReport();
-            } finally {
-              setDownloading(false);
-            }
-          }}
-          disabled={downloading}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#3B4A2B] px-5 py-3 text-xs font-semibold text-white hover:bg-[#2B3620] cursor-pointer"
-        >
-          <Download className="h-4 w-4" />
-          <span>{downloading ? 'Generating PDF...' : 'Download Full PDF Readiness Report'}</span>
-        </button>
+        <div className="flex flex-col items-end gap-2">
+          <button
+            onClick={async () => {
+              if (downloading) return;
+              setDownloading(true);
+              setPdfError(null);
+              try {
+                await api.downloadPdfReport();
+              } catch (err: any) {
+                setPdfError(err?.message || 'Failed to generate PDF report. Please try again.');
+              } finally {
+                setDownloading(false);
+              }
+            }}
+            disabled={downloading}
+            aria-busy={downloading}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#3B4A2B] px-5 py-3 text-xs font-semibold text-white hover:bg-[#2B3620] disabled:cursor-not-allowed disabled:opacity-70 cursor-pointer"
+          >
+            {downloading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4" />
+            )}
+            <span>{downloading ? 'Generating PDF...' : 'Download Full PDF Readiness Report'}</span>
+          </button>
+          {pdfError && <p className="text-xs text-red-700">{pdfError}</p>}
+        </div>
       </div>
 
       {/* Methodology & Disclaimer */}

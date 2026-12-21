@@ -2,9 +2,9 @@ import csv
 import io
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import openpyxl
 from docx import Document as DocxDocument
@@ -142,8 +142,152 @@ class DocumentIntelligenceAgent:
             start = end
         return out
 
+    def _normalize_extracted_text(self, text: str) -> str:
+        """Normalize whitespace/non-breaking spaces so currency and date parsing works across formats."""
+        if not text:
+            return ""
+        normalized = text.replace("\u00a0", " ").replace("\u202f", " ").replace("\u2009", " ")
+        # Collapse spaces inside comma-grouped numbers sometimes introduced by PDF text extraction
+        normalized = re.sub(r"(\d),\s+(\d{3}\b)", r"\1,\2", normalized)
+        return normalized
+
+    def _parse_date_candidate(self, raw: str) -> Optional[date]:
+        """Parse common US/UK/ISO date strings into a date object without guessing missing components."""
+        if not raw:
+            return None
+        cleaned = re.sub(r"\s+", " ", raw.strip().rstrip(".,;"))
+        formats = (
+            "%Y-%m-%d",
+            "%Y/%m/%d",
+            "%B %d, %Y",
+            "%b %d, %Y",
+            "%B %d %Y",
+            "%b %d %Y",
+            "%d %B %Y",
+            "%d %b %Y",
+            "%d/%m/%Y",
+            "%m/%d/%Y",
+            "%d-%m-%Y",
+            "%m-%d-%Y",
+        )
+        for fmt in formats:
+            try:
+                return datetime.strptime(cleaned, fmt).date()
+            except ValueError:
+                continue
+        return None
+
+    def classify_document_validity(self, filename: str, text: str, today: Optional[date] = None) -> Dict:
+        """
+        Classify document/certificate validity strictly from explicit dates/evidence.
+        Never marks a certificate Expired solely because its issue date is old.
+        Returns: {
+            "validity_status": "Expired" | "Valid" | "Unknown / Requires Review",
+            "is_expired": bool,
+            "doc_date": str,
+            "issue_date": Optional[str],
+            "expiry_date": Optional[str],
+            "effective_date": Optional[str],
+            "renewal_date": Optional[str],
+            "reason": str,
+        }
+        """
+        ref_today = today or datetime.now(timezone.utc).date()
+        combined = self._normalize_extracted_text(f"{filename}\n{text[:6000]}")
+        combined_l = combined.lower()
+
+        date_tok = (
+            r"("
+            r"\d{4}[-/]\d{1,2}[-/]\d{1,2}"
+            r"|(?:January|February|March|April|May|June|July|August|September|October|November|December|"
+            r"Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d{1,2},?\s+\d{4}"
+            r"|\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December|"
+            r"Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d{4}"
+            r"|\d{1,2}[/-]\d{1,2}[/-]\d{4}"
+            r")"
+        )
+
+        def _extract_labeled_date(label_pattern: str) -> Optional[date]:
+            m = re.search(rf"(?:{label_pattern})[^A-Za-z0-9\n]{{0,18}}{date_tok}", combined, re.IGNORECASE)
+            if not m:
+                return None
+            return self._parse_date_candidate(m.group(1))
+
+        issue_dt = _extract_labeled_date(r"issued\s+on|issue\s+date|date\s+of\s+issue|dated|certified\s+on")
+        effective_dt = _extract_labeled_date(r"effective\s+date|effective\s+from|valid\s+from")
+        renewal_dt = _extract_labeled_date(r"renewal\s+date|next\s+renewal|renews\s+on")
+        expiry_dt = _extract_labeled_date(
+            r"expiry\s+date|expiration\s+date|expires\s+on|expires|valid\s+until|valid\s+through|valid\s+thru|exp\.?\s+date"
+        )
+
+        years = [int(y) for y in re.findall(r"\b(20[1-3][0-9])\b", combined_l)]
+        doc_date = (
+            expiry_dt.isoformat()
+            if expiry_dt
+            else issue_dt.isoformat()
+            if issue_dt
+            else str(max(years))
+            if years
+            else ""
+        )
+
+        # Explicit status text check (avoid matching negated phrases like "not expired")
+        explicit_expired_text = bool(
+            re.search(r"(?<!not\s)(?<!non-)\b(?:status\s*:\s*expired|has\s+expired|is\s+expired|superseded)\b", combined_l)
+        )
+
+        if expiry_dt is not None:
+            if expiry_dt < ref_today:
+                return {
+                    "validity_status": "Expired",
+                    "is_expired": True,
+                    "doc_date": doc_date,
+                    "issue_date": issue_dt.isoformat() if issue_dt else None,
+                    "expiry_date": expiry_dt.isoformat(),
+                    "effective_date": effective_dt.isoformat() if effective_dt else None,
+                    "renewal_date": renewal_dt.isoformat() if renewal_dt else None,
+                    "reason": f"Explicit expiry date ({expiry_dt.isoformat()}) is earlier than today ({ref_today.isoformat()}).",
+                }
+            return {
+                "validity_status": "Valid",
+                "is_expired": False,
+                "doc_date": doc_date,
+                "issue_date": issue_dt.isoformat() if issue_dt else None,
+                "expiry_date": expiry_dt.isoformat(),
+                "effective_date": effective_dt.isoformat() if effective_dt else None,
+                "renewal_date": renewal_dt.isoformat() if renewal_dt else None,
+                "reason": f"Explicit expiry date ({expiry_dt.isoformat()}) is in the future.",
+            }
+
+        if explicit_expired_text:
+            return {
+                "validity_status": "Expired",
+                "is_expired": True,
+                "doc_date": doc_date,
+                "issue_date": issue_dt.isoformat() if issue_dt else None,
+                "expiry_date": None,
+                "effective_date": effective_dt.isoformat() if effective_dt else None,
+                "renewal_date": renewal_dt.isoformat() if renewal_dt else None,
+                "reason": "Document text explicitly states it is expired or superseded.",
+            }
+
+        return {
+            "validity_status": "Unknown / Requires Review",
+            "is_expired": False,
+            "doc_date": doc_date,
+            "issue_date": issue_dt.isoformat() if issue_dt else None,
+            "expiry_date": None,
+            "effective_date": effective_dt.isoformat() if effective_dt else None,
+            "renewal_date": renewal_dt.isoformat() if renewal_dt else None,
+            "reason": (
+                f"Issue date ({issue_dt.isoformat()}) found, but no explicit expiry date was provided — requires human review."
+                if issue_dt
+                else "No explicit expiry date or validity period found — requires human review."
+            ),
+        }
+
     def detect_doc_type_and_expiry(self, filename: str, text: str) -> Tuple[str, bool, str]:
-        combined = f"{filename}\n{text[:4000]}".lower()
+        combined = self._normalize_extracted_text(f"{filename}\n{text[:4000]}").lower()
         best_type = "General Corporate Document"
         best_hits = 0
         for doc_type, kws in DOC_TYPE_RULES:
@@ -152,21 +296,32 @@ class DocumentIntelligenceAgent:
                 best_hits = hits
                 best_type = doc_type
 
-        # Detect document year / potential expiry
-        years = [int(y) for y in re.findall(r"\b(20[1-2][0-9])\b", combined)]
-        current_year = datetime.now(timezone.utc).year
-        doc_date = str(max(years)) if years else None
-        is_expired = False
-        if "expired" in combined or "superseded" in combined:
-            is_expired = True
-        elif years and max(years) <= current_year - 3:
-            # Flag documents whose latest referenced year is 3+ years old as potentially stale/expired
-            if any(w in combined for w in ["certificate", "policy", "409a", "valuation", "insurance", "soc 2", "permit"]):
-                is_expired = True
+        validity = self.classify_document_validity(filename, text)
+        return best_type, bool(validity["is_expired"]), validity["doc_date"]
 
-        return best_type, is_expired, doc_date or ""
+    def extract_currency_amounts(self, text: str) -> List[str]:
+        """Extract formatted currency tokens intact, preserving symbol, sign, commas, and decimals."""
+        normalized = self._normalize_extracted_text(text)
+        pattern = re.compile(
+            r"(?P<paren_open>\()?"
+            r"(?P<sign>[-−])?\s*"
+            r"(?P<sym>[$£€])\s*"
+            r"(?P<inner_sign>[-−])?"
+            r"(?P<num>\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)"
+            r"(?P<suffix>[kKmMbB](?!\w))?"
+            r"(?P<paren_close>\))?"
+        )
+        results: List[str] = []
+        for m in pattern.finditer(normalized):
+            is_negative = bool(m.group("sign") or m.group("inner_sign") or (m.group("paren_open") and m.group("paren_close")))
+            sym = m.group("sym")
+            num = m.group("num")
+            suffix = m.group("suffix") or ""
+            formatted = f"-{sym}{num}{suffix}" if is_negative else f"{sym}{num}{suffix}"
+            results.append(formatted)
+        return results
 
-    def _parse_money_token(self, raw_num: str, suffix: str) -> float:
+    def _parse_money_token(self, raw_num: str, suffix: str, is_negative: bool = False) -> float:
         val = float(raw_num.replace(",", ""))
         s = (suffix or "").lower()
         if s == "k":
@@ -175,7 +330,8 @@ class DocumentIntelligenceAgent:
             val *= 1_000_000
         elif s == "b":
             val *= 1_000_000_000
-        return round(val, 2)
+        val = round(val, 2)
+        return -val if is_negative else val
 
     def extract_financial_metrics(self, full_text: str, llm=None) -> Dict:
         """
@@ -186,6 +342,8 @@ class DocumentIntelligenceAgent:
         metrics: Dict = {}
         if not full_text:
             return metrics
+
+        full_text = self._normalize_extracted_text(full_text)
 
         currency_markers = {
             "GBP": "£" in full_text,
@@ -198,14 +356,24 @@ class DocumentIntelligenceAgent:
         elif len(present_currencies) > 1:
             metrics["currency"] = "MIXED"
 
+        money_token = r"(?P<sign>[-−\(])?\s*(?P<sym>[$£€])\s*(?P<inner_sign>[-−])?(?P<num>\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*(?P<suffix>[kKmMbB](?!\w))?(?P<close>\))?"
+
+        def _parse_match(m: re.Match) -> float:
+            neg = bool(
+                (m.group("sign") in ("-", "−"))
+                or m.group("inner_sign")
+                or (m.group("sign") == "(" and m.group("close") == ")")
+            )
+            return self._parse_money_token(m.group("num"), m.group("suffix") or "", is_negative=neg)
+
         rev_patterns = [
-            r"(?:annual recurring revenue|arr|annual revenue|total revenue|net sales|turnover|total sales|revenue)[^$\£€\n]{0,45}(?:\$|£|€)\s?(\d[\d,\.]*)\s*([kKmMbB])?",
-            r"(?:\$|£|€)\s?(\d[\d,\.]*)\s*([kKmMbB])?\s*(?:arr|annual recurring revenue|turnover|revenue)",
+            rf"(?:annual recurring revenue|arr|annual revenue|total revenue|net sales|turnover|total sales|revenue)[^$£€\-−\(\n]{{0,45}}{money_token}",
+            rf"{money_token}\s*(?:arr|annual recurring revenue|turnover|revenue)",
         ]
         for pat in rev_patterns:
             m = re.search(pat, full_text, re.IGNORECASE)
             if m:
-                metrics["annual_revenue"] = self._parse_money_token(m.group(1), m.group(2))
+                metrics["annual_revenue"] = _parse_match(m)
                 metrics["annual_revenue_evidence"] = " ".join(full_text[max(0, m.start() - 45):min(len(full_text), m.end() + 45)].split())
                 years = [(int(y.group()), y.start()) for y in re.finditer(r"\b(?:19[89]\d|20[0-3]\d)\b", full_text)]
                 if years:
@@ -213,28 +381,28 @@ class DocumentIntelligenceAgent:
                 break
 
         def_rev = re.search(
-            r"deferred revenue[^$\£€\n]{0,35}(?:\$|£|€)\s?(\d[\d,\.]*)\s*([kKmMbB])?",
+            rf"deferred revenue[^$£€\-−\(\n]{{0,35}}{money_token}",
             full_text,
             re.IGNORECASE,
         )
         if def_rev:
-            metrics["deferred_revenue"] = self._parse_money_token(def_rev.group(1), def_rev.group(2))
+            metrics["deferred_revenue"] = _parse_match(def_rev)
 
         debt_m = re.search(
-            r"(?:outstanding debt|total borrowings|borrowings|bank loan|debt|credit facility|venture loan|loan)[^$\£€\n]{0,45}(?:\$|£|€)\s?(\d[\d,\.]*)\s*([kKmMbB])?",
+            rf"(?:outstanding debt|total borrowings|borrowings|bank loan|debt|credit facility|venture loan|loan)[^$£€\-−\(\n]{{0,45}}{money_token}",
             full_text,
             re.IGNORECASE,
         )
         if debt_m:
-            metrics["debt"] = self._parse_money_token(debt_m.group(1), debt_m.group(2))
+            metrics["debt"] = _parse_match(debt_m)
 
         ebitda_m = re.search(
-            r"(?:ebitda|operating profit)[^$\£€\n]{0,40}(?:\$|£|€)\s?(\d[\d,\.]*)\s*([kKmMbB])?",
+            rf"(?:ebitda|operating profit)[^$£€\-−\(\n]{{0,40}}{money_token}",
             full_text,
             re.IGNORECASE,
         )
         if ebitda_m:
-            metrics["ebitda"] = self._parse_money_token(ebitda_m.group(1), ebitda_m.group(2))
+            metrics["ebitda"] = _parse_match(ebitda_m)
 
         gm_m = re.search(
             r"(?:gross profit margin|gross margin|margin)[^0-9%\n]{0,25}(\d+(?:\.\d+)?)\s*%",
@@ -362,8 +530,10 @@ class DocumentIntelligenceAgent:
         llm = get_llm_provider()
         full_text, chunks, page_count = self.parse_and_chunk(file_path, document.file_type)
         doc_type, is_expired, doc_date = self.detect_doc_type_and_expiry(document.filename, full_text)
+        validity = self.classify_document_validity(document.filename, full_text)
         depth_info = self.assess_document_depth(full_text, document.file_type, page_count)
         metrics = self.extract_financial_metrics(full_text, llm=llm)
+        metrics["validity"] = validity
 
         # Replace old chunks & evidence for this document cleanly (supports re-processing / replace)
         db.query(DocumentChunk).filter(DocumentChunk.document_id == document.id).delete()
