@@ -1,3 +1,6 @@
+import threading
+from typing import Dict
+
 from sqlalchemy.orm import Session
 
 from ..models import Assessment, Company, CompanyProfile, Document, Questionnaire
@@ -20,6 +23,16 @@ class CentralAIOrchestrator:
         self.validation_agent = ValidationAndGapAgent()
         self.scoring_engine = ReadinessScoringEngine()
         self.recommendation_agent = RecommendationActionAgent()
+        self._locks_guard = threading.Lock()
+        self._assessment_locks: Dict[int, threading.Lock] = {}
+
+    def _get_assessment_lock(self, assessment_id: int) -> threading.Lock:
+        with self._locks_guard:
+            lock = self._assessment_locks.get(assessment_id)
+            if lock is None:
+                lock = threading.Lock()
+                self._assessment_locks[assessment_id] = lock
+            return lock
 
     def generate_questionnaire_and_assess(
         self,
@@ -44,10 +57,13 @@ class CentralAIOrchestrator:
         return result
 
     def recalculate_assessment(self, db: Session, assessment: Assessment):
-        self.validation_agent.run_validation(db, assessment)
-        score = self.scoring_engine.calculate_score(db, assessment)
-        self.recommendation_agent.generate_roadmap(db, assessment)
-        return score
+        # Serialize concurrent recalculations per assessment (e.g., background upload + delete)
+        # so GapFinding rows are never deleted while RecommendationAgent inserts references to them.
+        with self._get_assessment_lock(assessment.id):
+            self.validation_agent.run_validation(db, assessment)
+            score = self.scoring_engine.calculate_score(db, assessment)
+            self.recommendation_agent.generate_roadmap(db, assessment)
+            return score
 
 
 orchestrator = CentralAIOrchestrator()

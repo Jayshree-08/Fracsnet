@@ -93,14 +93,32 @@ class ValidationAndGapAgent:
                     )
                 )
 
-        # 2. Question-level validation
+        # 2. Question-level validation (batch-loaded to avoid N+1 remote DB round-trips)
+        question_ids = [q.id for q in questions]
+        answers_by_qid: Dict[int, Answer] = (
+            {
+                a.question_id: a
+                for a in db.query(Answer).filter(Answer.question_id.in_(question_ids)).all()
+            }
+            if question_ids
+            else {}
+        )
+        evs_by_qid: Dict[int, List[ExtractedEvidence]] = {}
+        if question_ids:
+            for ev in (
+                db.query(ExtractedEvidence)
+                .filter(ExtractedEvidence.question_id.in_(question_ids))
+                .all()
+            ):
+                evs_by_qid.setdefault(ev.question_id, []).append(ev)
+
         for q in questions:
             if not q.applicable:
                 q.status = "Non-applicable"
                 continue
 
-            ans = db.query(Answer).filter(Answer.question_id == q.id).first()
-            evs = db.query(ExtractedEvidence).filter(ExtractedEvidence.question_id == q.id).all()
+            ans = answers_by_qid.get(q.id)
+            evs = evs_by_qid.get(q.id, [])
 
             # Check conflicting evidence across multiple documents for the same question
             if len(evs) >= 2:
