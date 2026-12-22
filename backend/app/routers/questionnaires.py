@@ -251,7 +251,10 @@ def update_question_answer(
 
     if action == "approve":
         if payload.answer_text and payload.answer_text.strip():
-            ans.answer_text = payload.answer_text.strip()
+            new_text = payload.answer_text.strip()
+            if new_text != (ans.ai_generated_answer or "").strip():
+                ans.is_ai_generated = False
+            ans.answer_text = new_text
         elif ans.ai_generated_answer and not ans.answer_text:
             ans.answer_text = ans.ai_generated_answer
         if not ans.answer_text or len(ans.answer_text.strip()) < 5:
@@ -317,24 +320,48 @@ def approve_all_ai_answers(
         )
         .all()
     )
-    approved_count = 0
+    from ..models import ExtractedEvidence
+
+    attempted_ids = []
+    skipped = []
     for q in questions:
         ans = db.query(Answer).filter(Answer.question_id == q.id).first()
         if not ans:
             continue
         if not ans.answer_text and ans.ai_generated_answer:
             ans.answer_text = ans.ai_generated_answer
-        if ans.answer_text and len(ans.answer_text.strip()) >= 5:
-            ans.verification_status = "Verified"
-            approved_count += 1
+        if not ans.answer_text or len(ans.answer_text.strip()) < 5:
+            skipped.append({"question_code": q.question_code, "reason": "Answer text is empty or too short."})
+            continue
+        evs = db.query(ExtractedEvidence).filter(ExtractedEvidence.question_id == q.id).all()
+        conflict = orchestrator.validation_agent._detect_answer_evidence_conflict(ans, evs)
+        if conflict:
+            skipped.append({"question_code": q.question_code, "reason": conflict})
+            continue
+        ans.verification_status = "Verified"
+        attempted_ids.append(q.id)
 
     db.commit()
     score = orchestrator.recalculate_assessment(db, assessment)
+    # Count only answers that actually remained Answered/Verified in the DB after recalculation.
+    approved_count = (
+        db.query(Question)
+        .filter(Question.id.in_(attempted_ids), Question.status == "Answered")
+        .count()
+        if attempted_ids
+        else 0
+    )
+    skip_note = f" Skipped {len(skipped)} conflicted/invalid answer(s)." if skipped else ""
     log_activity(
         db,
         company_id=company.id,
         assessment_id=assessment.id,
         event_type="bulk_answers_verified",
-        description=f"Verified {approved_count} AI-extracted answer(s). Readiness score is now {score.overall_score}%.",
+        description=f"Verified {approved_count} AI-extracted answer(s).{skip_note} Readiness score is now {score.overall_score}%.",
     )
-    return {"approved_count": approved_count, "updated_score": score.overall_score}
+    return {
+        "approved_count": approved_count,
+        "skipped_count": len(skipped),
+        "skipped": skipped,
+        "updated_score": score.overall_score,
+    }

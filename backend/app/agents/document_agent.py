@@ -759,11 +759,18 @@ class DocumentIntelligenceAgent:
                 db.add(ev)
 
                 existing_ans = db.query(Answer).filter(Answer.question_id == q.id).first()
-                # Never overwrite human-verified or manually entered answers (even if flagged
-                # Pending Verification due to a conflict) — keep the original text intact.
+                # Never overwrite human-verified, manually entered, or user-edited answers
+                # (even if flagged Pending Verification due to a conflict) — keep original text intact.
+                is_user_edited = bool(
+                    existing_ans
+                    and existing_ans.answer_text
+                    and existing_ans.ai_generated_answer
+                    and existing_ans.answer_text.strip() != existing_ans.ai_generated_answer.strip()
+                )
                 if existing_ans and (
                     existing_ans.verification_status in ("Verified", "Manual")
                     or (not existing_ans.is_ai_generated and bool((existing_ans.answer_text or "").strip()))
+                    or is_user_edited
                 ):
                     continue
 

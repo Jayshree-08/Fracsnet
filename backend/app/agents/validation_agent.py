@@ -293,8 +293,8 @@ class ValidationAndGapAgent:
 
         for ev in evidences:
             snippet = ev.snippet or ""
-            # Inspect clause-by-clause so unrelated cash/revenue amounts do not trigger false debt conflicts.
-            clauses = re.split(r"[;\n\.]+", snippet)
+            # Inspect clause-by-clause without splitting decimal amounts (e.g. $0.5M, $0.9M, GBP 0.75 million).
+            clauses = re.split(r"(?:[;\n]+|(?<!\d)\.|\.(?!\d))+", snippet)
             for clause in clauses:
                 clause = clause.strip()
                 if not clause or not debt_context_re.search(clause):

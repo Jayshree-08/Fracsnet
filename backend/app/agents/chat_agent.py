@@ -176,6 +176,8 @@ class FracsAIAgent:
             return f"Re-validated your assessment and recalculated the readiness score to **{score.overall_score}%**."
 
         if action_type == "approve_answer":
+            from ..models import ExtractedEvidence
+
             q_code = action.get("question_code")
             q = (
                 db.query(Question)
@@ -190,9 +192,23 @@ class FracsAIAgent:
                 return f"No AI-extracted or draft answer exists for {q_code} to approve."
             if not ans.answer_text:
                 ans.answer_text = ans.ai_generated_answer
+            evs = db.query(ExtractedEvidence).filter(ExtractedEvidence.question_id == q.id).all()
+            conflict = orchestrator.validation_agent._detect_answer_evidence_conflict(ans, evs)
+            if conflict:
+                return (
+                    f"Cannot approve **{q_code}** because it conflicts with uploaded evidence: {conflict} "
+                    "Please open Questionnaire, edit/reconcile your answer, and approve it there."
+                )
             ans.verification_status = "Verified"
             db.commit()
             score = orchestrator.recalculate_assessment(db, assessment)
+            db.refresh(q)
+            db.refresh(ans)
+            if q.status != "Answered" or ans.verification_status != "Verified":
+                return (
+                    f"**{q_code}** could not be verified (current status: **{q.status}**). "
+                    "Please review it in Questionnaire."
+                )
             return f"Approved and verified answer for **{q_code}**. Updated readiness score: **{score.overall_score}%**."
 
         return "Unsupported action."

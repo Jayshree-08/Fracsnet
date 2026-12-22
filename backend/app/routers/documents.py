@@ -380,11 +380,15 @@ def delete_document(
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found.")
 
-    # Clear source_document_id references on answers pointing to this doc while preserving manual answers
+    # Clear source_document_id references on answers pointing to this doc while preserving manual / user-edited answers
     answers = db.query(Answer).filter(Answer.source_document_id == doc.id).all()
     for a in answers:
         a.source_document_id = None
-        if a.is_ai_generated and a.verification_status == "Pending Verification":
+        is_unedited_ai = (
+            a.is_ai_generated
+            and (a.answer_text or "").strip() == (a.ai_generated_answer or "").strip()
+        )
+        if is_unedited_ai and a.verification_status == "Pending Verification":
             a.answer_text = None
             a.ai_generated_answer = None
             a.evidence_snippet = None
