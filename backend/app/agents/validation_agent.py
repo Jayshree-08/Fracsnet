@@ -141,7 +141,33 @@ class ValidationAndGapAgent:
                         )
                     )
 
-            if ans and ans.verification_status in ("Verified", "Manual") and ans.answer_text and len(ans.answer_text.strip()) >= 15:
+            # Check conflict between a manual/verified zero-balance assertion (e.g. "no outstanding debt")
+            # and newly uploaded documentary evidence containing a positive monetary amount.
+            answer_doc_conflict = (
+                self._detect_answer_evidence_conflict(ans, evs)
+                if ans and evs and ans.verification_status in ("Verified", "Manual") and ans.answer_text
+                else ""
+            )
+            if answer_doc_conflict:
+                q.status = "Needs Review"
+                ans.verification_status = "Pending Verification"
+                findings.append(
+                    GapFinding(
+                        assessment_id=assessment.id,
+                        question_id=q.id,
+                        question_code=q.question_code,
+                        category=q.category,
+                        gap_type="Conflicting Evidence",
+                        severity="High",
+                        requirement_type=q.requirement_type,
+                        title=f"Approved answer conflicts with uploaded document for {q.question_code}",
+                        what_is_missing=answer_doc_conflict,
+                        why_it_matters="Material contradictions between management representations and documentary evidence require explicit re-approval before counting toward readiness.",
+                        required_document=", ".join(q.expected_documents or ["Reconciled schedule"]),
+                        recommended_resolution=f"Reconcile the discrepancy for {q.question_code} in Questionnaire, update the answer if needed, and re-approve.",
+                    )
+                )
+            elif ans and ans.verification_status in ("Verified", "Manual") and ans.answer_text and len(ans.answer_text.strip()) >= 5:
                 q.status = "Answered"
                 # Check if verified manual answer still lacks supporting document when mandatory
                 if q.requirement_type == "Mandatory" and not evs and not ans.source_document_id:
@@ -225,6 +251,42 @@ class ValidationAndGapAgent:
             db.add(f)
         db.commit()
         return findings
+
+    def _detect_answer_evidence_conflict(
+        self, ans: Answer, evidences: List[ExtractedEvidence]
+    ) -> str:
+        """
+        Flag when a verified/manual answer claims no/zero debt, liabilities, or litigation
+        but uploaded documentary evidence reports a positive monetary amount (> 0).
+        """
+        ans_l = (ans.answer_text or "").lower()
+        claims_zero = bool(
+            re.search(
+                r"\b(?:no|zero|none|without\s+any|free\s+of)\s+(?:outstanding\s+|active\s+|pending\s+|current\s+)?"
+                r"(?:debt|loans?|borrowings?|credit\s+facilit(?:y|ies)|liabilit(?:y|ies)|litigation|claims?|lawsuits?)\b",
+                ans_l,
+            )
+        )
+        if not claims_zero:
+            return ""
+
+        amount_pattern = re.compile(
+            r"(?:[$£€])\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*(?:thousand|million|billion|mn|bn|[kKmMbB])?(?!\w)",
+            re.IGNORECASE,
+        )
+        for ev in evidences:
+            snippet = ev.snippet or ""
+            for m in amount_pattern.finditer(snippet):
+                try:
+                    if float(m.group(1).replace(",", "")) > 0:
+                        return (
+                            f"Approved answer states '{ans.answer_text.strip()[:120]}', "
+                            f"but uploaded evidence ({ev.page_or_section}) cites {m.group(0).strip()}. "
+                            "Human review and re-approval are required."
+                        )
+                except ValueError:
+                    continue
+        return ""
 
     def _detect_numeric_conflict(self, evidences: List[ExtractedEvidence]) -> str:
         # Compare distinct currency/large numbers across different documents for same question

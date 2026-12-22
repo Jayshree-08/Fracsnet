@@ -351,27 +351,29 @@ class DocumentIntelligenceAgent:
             r"(?P<sym>[$£€])\s*"
             r"(?P<inner_sign>[-−])?"
             r"(?P<num>\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)"
-            r"(?P<suffix>[kKmMbB](?!\w))?"
-            r"(?P<paren_close>\))?"
+            r"(?:\s*(?P<suffix>(?:thousand|million|billion|mn|bn|[kKmMbB])(?!\w)))?"
+            r"(?P<paren_close>\))?",
+            re.IGNORECASE,
         )
         results: List[str] = []
         for m in pattern.finditer(normalized):
             is_negative = bool(m.group("sign") or m.group("inner_sign") or (m.group("paren_open") and m.group("paren_close")))
             sym = m.group("sym")
             num = m.group("num")
-            suffix = m.group("suffix") or ""
-            formatted = f"-{sym}{num}{suffix}" if is_negative else f"{sym}{num}{suffix}"
+            raw_suffix = m.group("suffix") or ""
+            spacer = " " if len(raw_suffix) > 1 else ""
+            formatted = f"-{sym}{num}{spacer}{raw_suffix}" if is_negative else f"{sym}{num}{spacer}{raw_suffix}"
             results.append(formatted)
         return results
 
     def _parse_money_token(self, raw_num: str, suffix: str, is_negative: bool = False) -> float:
         val = float(raw_num.replace(",", ""))
-        s = (suffix or "").lower()
-        if s == "k":
+        s = (suffix or "").strip().lower()
+        if s in ("k", "thousand"):
             val *= 1_000
-        elif s == "m":
+        elif s in ("m", "mn", "million"):
             val *= 1_000_000
-        elif s == "b":
+        elif s in ("b", "bn", "billion"):
             val *= 1_000_000_000
         val = round(val, 2)
         return -val if is_negative else val
@@ -399,7 +401,7 @@ class DocumentIntelligenceAgent:
         elif len(present_currencies) > 1:
             metrics["currency"] = "MIXED"
 
-        money_token = r"(?P<sign>[-−\(])?\s*(?P<sym>[$£€])\s*(?P<inner_sign>[-−])?(?P<num>\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*(?P<suffix>[kKmMbB](?!\w))?(?P<close>\))?"
+        money_token = r"(?P<sign>[-−\(])?\s*(?P<sym>[$£€])\s*(?P<inner_sign>[-−])?(?P<num>\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*(?P<suffix>(?:thousand|million|billion|mn|bn|[kKmMbB])(?!\w))?(?P<close>\))?"
 
         def _parse_match(m: re.Match) -> float:
             neg = bool(
@@ -448,7 +450,7 @@ class DocumentIntelligenceAgent:
             metrics["ebitda"] = _parse_match(ebitda_m)
 
         gm_m = re.search(
-            r"(?:gross profit margin|gross margin|margin)[^0-9%\n]{0,25}(\d+(?:\.\d+)?)\s*%",
+            r"\b(?:gross profit margin|gross margin)\b[^0-9%\n]{0,25}(\d+(?:\.\d+)?)\s*%",
             full_text,
             re.IGNORECASE,
         )

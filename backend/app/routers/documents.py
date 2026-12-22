@@ -91,21 +91,33 @@ async def upload_documents(
     max_bytes = settings.MAX_UPLOAD_MB * 1024 * 1024
     assessment = _get_active_assessment(db, current_user.company_id)
 
+    # Phase 1: Validate ALL files before creating any DB rows or background tasks.
+    staged: List[tuple[str, Path, str, int]] = []
+    try:
+        for f in files:
+            filename = Path(f.filename or "upload").name
+            ext = Path(filename).suffix.lower()
+            if ext not in ALLOWED_EXTENSIONS:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Unsupported file type '{ext}' for {filename}. Allowed: PDF, DOCX, XLSX, CSV, TXT.",
+                )
+            dest, file_size = await _save_upload_to_disk(current_user.company_id, f, max_bytes)
+            try:
+                validate_uploaded_file_content(dest, ext)
+            except Exception:
+                dest.unlink(missing_ok=True)
+                raise
+            staged.append((filename, dest, ext, file_size))
+    except Exception:
+        # Clean up any valid files already staged in this batch so nothing is orphaned.
+        for _, staged_dest, _, _ in staged:
+            staged_dest.unlink(missing_ok=True)
+        raise
+
+    # Phase 2: All files passed validation — persist DB rows and enqueue analysis.
     created_docs: List[Document] = []
-    for f in files:
-        filename = Path(f.filename or "upload").name
-        ext = Path(filename).suffix.lower()
-        if ext not in ALLOWED_EXTENSIONS:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Unsupported file type '{ext}' for {filename}. Allowed: PDF, DOCX, XLSX, CSV, TXT.",
-            )
-        dest, file_size = await _save_upload_to_disk(current_user.company_id, f, max_bytes)
-        try:
-            validate_uploaded_file_content(dest, ext)
-        except Exception:
-            dest.unlink(missing_ok=True)
-            raise
+    for filename, dest, ext, file_size in staged:
         doc = Document(
             company_id=current_user.company_id,
             filename=filename,

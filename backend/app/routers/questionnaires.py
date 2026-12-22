@@ -175,16 +175,18 @@ def update_question_details(
     if payload.expected_documents is not None:
         q.expected_documents = payload.expected_documents
     if payload.applicable is not None:
-        if not payload.applicable and not (payload.non_applicable_justification or q.non_applicable_justification):
-            raise HTTPException(
-                status_code=400,
-                detail="Justification is required when marking a question Non-applicable.",
-            )
-        q.applicable = payload.applicable
         if not payload.applicable:
-            q.non_applicable_justification = payload.non_applicable_justification
+            just = (payload.non_applicable_justification or q.non_applicable_justification or "").strip()
+            if len(just) < 5:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Please provide a clear justification (at least 5 characters) for marking Non-applicable.",
+                )
+            q.applicable = False
+            q.non_applicable_justification = just
             q.status = "Non-applicable"
         else:
+            q.applicable = True
             q.non_applicable_justification = None
 
     db.commit()
