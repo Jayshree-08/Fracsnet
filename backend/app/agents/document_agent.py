@@ -347,11 +347,11 @@ class DocumentIntelligenceAgent:
         normalized = self._normalize_extracted_text(text)
         pattern = re.compile(
             r"(?P<paren_open>\()?"
-            r"(?P<sign>[-−])?\s*"
+            r"(?P<sign>[-−](?=[$£€]))?"
             r"(?P<sym>[$£€])\s*"
             r"(?P<inner_sign>[-−])?"
             r"(?P<num>\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)"
-            r"(?:\s*(?P<suffix>(?:thousand|million|billion|mn|bn|[kKmMbB])(?!\w)))?"
+            r"(?:\s*(?P<suffix>(?:thousands?|millions?|billions?|mm|mn|bn|[kKmMbB])(?!\w)))?"
             r"(?P<paren_close>\))?",
             re.IGNORECASE,
         )
@@ -361,7 +361,7 @@ class DocumentIntelligenceAgent:
             sym = m.group("sym")
             num = m.group("num")
             raw_suffix = m.group("suffix") or ""
-            spacer = " " if len(raw_suffix) > 1 else ""
+            spacer = " " if len(raw_suffix) > 2 else ""
             formatted = f"-{sym}{num}{spacer}{raw_suffix}" if is_negative else f"{sym}{num}{spacer}{raw_suffix}"
             results.append(formatted)
         return results
@@ -369,11 +369,11 @@ class DocumentIntelligenceAgent:
     def _parse_money_token(self, raw_num: str, suffix: str, is_negative: bool = False) -> float:
         val = float(raw_num.replace(",", ""))
         s = (suffix or "").strip().lower()
-        if s in ("k", "thousand"):
+        if s in ("k", "thousand", "thousands"):
             val *= 1_000
-        elif s in ("m", "mn", "million"):
+        elif s in ("m", "mm", "mn", "million", "millions"):
             val *= 1_000_000
-        elif s in ("b", "bn", "billion"):
+        elif s in ("b", "bn", "billion", "billions"):
             val *= 1_000_000_000
         val = round(val, 2)
         return -val if is_negative else val
@@ -401,7 +401,16 @@ class DocumentIntelligenceAgent:
         elif len(present_currencies) > 1:
             metrics["currency"] = "MIXED"
 
-        money_token = r"(?P<sign>[-−\(])?\s*(?P<sym>[$£€])\s*(?P<inner_sign>[-−])?(?P<num>\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*(?P<suffix>(?:thousand|million|billion|mn|bn|[kKmMbB])(?!\w))?(?P<close>\))?"
+        # Treat '-' / '−' as negative ONLY when attached directly before currency symbol (e.g. -$4.2M),
+        # never when used as a label separator with trailing whitespace (e.g. "Revenue - $4.2M").
+        money_token = (
+            r"(?P<sign>[-−](?=[$£€])|\()?"
+            r"(?P<sym>[$£€])\s*"
+            r"(?P<inner_sign>[-−])?"
+            r"(?P<num>\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*"
+            r"(?P<suffix>(?:thousands?|millions?|billions?|mm|mn|bn|[kKmMbB])(?!\w))?"
+            r"(?P<close>\))?"
+        )
 
         def _parse_match(m: re.Match) -> float:
             neg = bool(
@@ -411,9 +420,10 @@ class DocumentIntelligenceAgent:
             )
             return self._parse_money_token(m.group("num"), m.group("suffix") or "", is_negative=neg)
 
+        # Negative lookbehind prevents "deferred revenue" / "unearned revenue" from matching as annual revenue.
         rev_patterns = [
-            rf"(?:annual recurring revenue|arr|annual revenue|total revenue|net sales|turnover|total sales|revenue)[^$£€\-−\(\n]{{0,45}}{money_token}",
-            rf"{money_token}\s*(?:arr|annual recurring revenue|turnover|revenue)",
+            rf"(?:annual recurring revenue|arr|annual revenue|(?<!deferred )(?<!unearned )total revenue|net sales|turnover|total sales|(?<!deferred )(?<!unearned )\brevenue)\s*[:=\-–—]?\s*[^$£€\n]{{0,30}}?{money_token}",
+            rf"{money_token}\s*(?:arr|annual recurring revenue|turnover|(?<!deferred )(?<!unearned )\brevenue)",
         ]
         for pat in rev_patterns:
             m = re.search(pat, full_text, re.IGNORECASE)
@@ -426,7 +436,7 @@ class DocumentIntelligenceAgent:
                 break
 
         def_rev = re.search(
-            rf"deferred revenue[^$£€\-−\(\n]{{0,35}}{money_token}",
+            rf"deferred revenue\s*[:=\-–—]?\s*[^$£€\n]{{0,25}}?{money_token}",
             full_text,
             re.IGNORECASE,
         )
@@ -434,7 +444,7 @@ class DocumentIntelligenceAgent:
             metrics["deferred_revenue"] = _parse_match(def_rev)
 
         debt_m = re.search(
-            rf"(?:outstanding debt|total borrowings|borrowings|bank loan|debt|credit facility|venture loan|loan)[^$£€\-−\(\n]{{0,45}}{money_token}",
+            rf"(?:outstanding debt|total borrowings|borrowings|bank loan|debt|credit facility|venture loan|loan)\s*[:=\-–—]?\s*[^$£€\n]{{0,30}}?{money_token}",
             full_text,
             re.IGNORECASE,
         )
@@ -442,7 +452,7 @@ class DocumentIntelligenceAgent:
             metrics["debt"] = _parse_match(debt_m)
 
         ebitda_m = re.search(
-            rf"(?:ebitda|operating profit)[^$£€\-−\(\n]{{0,40}}{money_token}",
+            rf"(?:ebitda|operating profit)\s*[:=\-–—]?\s*[^$£€\n]{{0,25}}?{money_token}",
             full_text,
             re.IGNORECASE,
         )
@@ -573,7 +583,19 @@ class DocumentIntelligenceAgent:
         db.commit()
 
         llm = get_llm_provider()
-        full_text, chunks, page_count = self.parse_and_chunk(file_path, document.file_type)
+        try:
+            full_text, chunks, page_count = self.parse_and_chunk(file_path, document.file_type)
+        except Exception as exc:
+            err_msg = f"Failed to parse {document.filename}: {type(exc).__name__}: {str(exc)[:240]}"
+            logger.warning("Corrupt or unreadable document %s: %s", document.filename, err_msg)
+            document.processing_status = "Failed"
+            document.summary = err_msg
+            document.depth_notes = err_msg
+            history = list(document.processing_history or [])
+            history.append({"at": datetime.now(timezone.utc).isoformat(), "status": "Failed", "note": err_msg})
+            document.processing_history = history
+            db.commit()
+            return {"matched_questions": 0, "status": "Failed", "error": err_msg}
         doc_type, is_expired, doc_date = self.detect_doc_type_and_expiry(document.filename, full_text)
         validity = self.classify_document_validity(document.filename, full_text)
         depth_info = self.assess_document_depth(full_text, document.file_type, page_count)
@@ -737,8 +759,12 @@ class DocumentIntelligenceAgent:
                 db.add(ev)
 
                 existing_ans = db.query(Answer).filter(Answer.question_id == q.id).first()
-                # Do not overwrite human-verified answers silently
-                if existing_ans and existing_ans.verification_status in ("Verified", "Manual"):
+                # Never overwrite human-verified or manually entered answers (even if flagged
+                # Pending Verification due to a conflict) — keep the original text intact.
+                if existing_ans and (
+                    existing_ans.verification_status in ("Verified", "Manual")
+                    or (not existing_ans.is_ai_generated and bool((existing_ans.answer_text or "").strip()))
+                ):
                     continue
 
                 if not existing_ans:

@@ -141,11 +141,14 @@ class ValidationAndGapAgent:
                         )
                     )
 
-            # Check conflict between a manual/verified zero-balance assertion (e.g. "no outstanding debt")
-            # and newly uploaded documentary evidence containing a positive monetary amount.
+            # Check conflict between a manual/verified/pending-review zero-balance assertion
+            # (e.g. "no outstanding debt", "debt-free") and uploaded documentary evidence
+            # reporting a positive monetary balance in debt/liability/litigation context.
+            # Running this for Pending Verification too keeps Conflicting Evidence intact
+            # across recalculations instead of replacing it with Low Confidence.
             answer_doc_conflict = (
                 self._detect_answer_evidence_conflict(ans, evs)
-                if ans and evs and ans.verification_status in ("Verified", "Manual") and ans.answer_text
+                if ans and evs and ans.verification_status in ("Verified", "Manual", "Pending Verification") and ans.answer_text
                 else ""
             )
             if answer_doc_conflict:
@@ -162,9 +165,9 @@ class ValidationAndGapAgent:
                         requirement_type=q.requirement_type,
                         title=f"Approved answer conflicts with uploaded document for {q.question_code}",
                         what_is_missing=answer_doc_conflict,
-                        why_it_matters="Material contradictions between management representations and documentary evidence require explicit re-approval before counting toward readiness.",
+                        why_it_matters="Material contradictions between management representations and documentary evidence require explicit reconciliation and re-approval before counting toward readiness.",
                         required_document=", ".join(q.expected_documents or ["Reconciled schedule"]),
-                        recommended_resolution=f"Reconcile the discrepancy for {q.question_code} in Questionnaire, update the answer if needed, and re-approve.",
+                        recommended_resolution=f"Inspect the conflicting evidence for {q.question_code} in Questionnaire, edit/reconcile your answer, and re-approve.",
                     )
                 )
             elif ans and ans.verification_status in ("Verified", "Manual") and ans.answer_text and len(ans.answer_text.strip()) >= 5:
@@ -256,36 +259,66 @@ class ValidationAndGapAgent:
         self, ans: Answer, evidences: List[ExtractedEvidence]
     ) -> str:
         """
-        Flag when a verified/manual answer claims no/zero debt, liabilities, or litigation
-        but uploaded documentary evidence reports a positive monetary amount (> 0).
+        Flag when an answer claims zero/no debt, liabilities, or litigation,
+        but uploaded evidence reports a positive monetary amount (> 0) specifically
+        in a debt/liability/litigation clause (ignoring unrelated cash/revenue/asset figures).
         """
         ans_l = (ans.answer_text or "").lower()
         claims_zero = bool(
             re.search(
-                r"\b(?:no|zero|none|without\s+any|free\s+of)\s+(?:outstanding\s+|active\s+|pending\s+|current\s+)?"
-                r"(?:debt|loans?|borrowings?|credit\s+facilit(?:y|ies)|liabilit(?:y|ies)|litigation|claims?|lawsuits?)\b",
+                r"\b(?:no|zero|none|without\s+any|free\s+of|do\s+not\s+have\s+any|don'?t\s+have\s+any)\s+"
+                r"(?:outstanding\s+|active\s+|pending\s+|current\s+|material\s+)?"
+                r"(?:debts?|loans?|borrowings?|credit\s+facilit(?:y|ies)|liabilit(?:y|ies)|litigation|claims?|lawsuits?)\b"
+                r"|\bdebt[\s-]+free\b",
                 ans_l,
             )
         )
         if not claims_zero:
             return ""
 
-        amount_pattern = re.compile(
-            r"(?:[$£€])\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*(?:thousand|million|billion|mn|bn|[kKmMbB])?(?!\w)",
+        debt_context_re = re.compile(
+            r"\b(?:debt|outstanding\s+debt|loans?|borrowings?|credit\s+facilit(?:y|ies)|"
+            r"drawn|liabilit(?:y|ies)|litigation|lawsuit|settlement|claim)\b",
             re.IGNORECASE,
         )
+        unrelated_context_re = re.compile(
+            r"\b(?:cash|revenue|arr|mrr|sales|turnover|assets?|ebitda|profit|runway|valuation)\b",
+            re.IGNORECASE,
+        )
+        amount_pattern = re.compile(
+            r"(?:[$£€]|\b(?:USD|GBP|EUR)\s+)\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*"
+            r"(?:thousands?|millions?|billions?|mm|mn|bn|[kKmMbB])?(?!\w)",
+            re.IGNORECASE,
+        )
+
         for ev in evidences:
             snippet = ev.snippet or ""
-            for m in amount_pattern.finditer(snippet):
-                try:
-                    if float(m.group(1).replace(",", "")) > 0:
-                        return (
-                            f"Approved answer states '{ans.answer_text.strip()[:120]}', "
-                            f"but uploaded evidence ({ev.page_or_section}) cites {m.group(0).strip()}. "
-                            "Human review and re-approval are required."
-                        )
-                except ValueError:
+            # Inspect clause-by-clause so unrelated cash/revenue amounts do not trigger false debt conflicts.
+            clauses = re.split(r"[;\n\.]+", snippet)
+            for clause in clauses:
+                clause = clause.strip()
+                if not clause or not debt_context_re.search(clause):
                     continue
+                for m in amount_pattern.finditer(clause):
+                    try:
+                        val = float(m.group(1).replace(",", ""))
+                    except ValueError:
+                        continue
+                    if val <= 0:
+                        continue
+                    # Check immediate local window around the amount to reject cash/revenue figures
+                    # sharing the same sentence (e.g. "no debt and $2,000,000 cash").
+                    after = clause[m.end() : m.end() + 20].lower()
+                    before = clause[max(0, m.start() - 25) : m.start()].lower()
+                    if unrelated_context_re.search(after) and not debt_context_re.search(after):
+                        continue
+                    if unrelated_context_re.search(before) and not debt_context_re.search(before):
+                        continue
+                    return (
+                        f"Answer states '{ans.answer_text.strip()[:120]}', "
+                        f"but uploaded evidence ({ev.page_or_section}) cites {m.group(0).strip()} in a debt/liability context. "
+                        "Human review, reconciliation, and re-approval are required."
+                    )
         return ""
 
     def _detect_numeric_conflict(self, evidences: List[ExtractedEvidence]) -> str:

@@ -380,7 +380,7 @@ def delete_document(
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found.")
 
-    # Clear source_document_id references on answers pointing to this doc
+    # Clear source_document_id references on answers pointing to this doc while preserving manual answers
     answers = db.query(Answer).filter(Answer.source_document_id == doc.id).all()
     for a in answers:
         a.source_document_id = None
@@ -390,6 +390,16 @@ def delete_document(
             a.evidence_snippet = None
             a.verification_status = "Unverified"
 
+    # Collect questions whose evidence came from this doc so conflict-flagged manual answers
+    # can cleanly recover once the conflicting document is deleted.
+    affected_qids = [
+        row[0]
+        for row in db.query(ExtractedEvidence.question_id)
+        .filter(ExtractedEvidence.document_id == doc.id)
+        .distinct()
+        .all()
+    ]
+
     file_path = Path(doc.stored_filename)
     if file_path.exists():
         file_path.unlink(missing_ok=True)
@@ -397,6 +407,16 @@ def delete_document(
     filename = doc.filename
     db.delete(doc)
     db.commit()
+
+    # Restore manual answers that were only paused due to the now-deleted conflicting doc
+    if affected_qids:
+        for qid in affected_qids:
+            ans = db.query(Answer).filter(Answer.question_id == qid).first()
+            if ans and not ans.is_ai_generated and ans.verification_status == "Pending Verification" and ans.answer_text:
+                remaining_evs = db.query(ExtractedEvidence).filter(ExtractedEvidence.question_id == qid).all()
+                if not orchestrator.validation_agent._detect_answer_evidence_conflict(ans, remaining_evs):
+                    ans.verification_status = "Manual"
+        db.commit()
 
     assessment = (
         db.query(Assessment)

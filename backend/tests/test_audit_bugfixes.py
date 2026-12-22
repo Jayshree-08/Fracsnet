@@ -1,10 +1,21 @@
 import io
 import uuid
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.agents.document_agent import DocumentIntelligenceAgent
 from app.main import app
+from app.security import login_rate_limiter, register_rate_limiter
+
+
+@pytest.fixture(autouse=True)
+def _reset_auth_rate_limiters():
+    login_rate_limiter.reset()
+    register_rate_limiter.reset()
+    yield
+    login_rate_limiter.reset()
+    register_rate_limiter.reset()
 
 
 def _register_and_onboard(client: TestClient, tag: str) -> dict:

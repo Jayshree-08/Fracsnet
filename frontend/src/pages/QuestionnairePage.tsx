@@ -438,6 +438,18 @@ export const QuestionnairePage: React.FC = () => {
                     </div>
                   </div>
 
+                  {/* Flagged Manual Answer Reconciliation Panel */}
+                  {ans && !ans.is_ai_generated && ans.verification_status === 'Pending Verification' && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950 space-y-1">
+                      <p className="font-semibold">Manual Answer Flagged for Reconciliation</p>
+                      <p className="text-amber-900">
+                        Uploaded documentary evidence appears to conflict with your previously saved answer.
+                        Review the evidence, edit your answer below to reconcile it, and click{' '}
+                        <strong>Re-Approve Answer</strong>.
+                      </p>
+                    </div>
+                  )}
+
                   {/* AI Evidence Panel */}
                   {ans && (ans.source_document_name || ans.evidence_snippet) && (
                     <div className="rounded-xl border border-[#D4DCC9] bg-[#EEF2E8]/60 p-4 space-y-2">
@@ -501,7 +513,7 @@ export const QuestionnairePage: React.FC = () => {
                           Save Manual Answer
                         </button>
 
-                        {ans && (ans.is_ai_generated || ans.ai_generated_answer) && (
+                        {ans && (ans.is_ai_generated || ans.ai_generated_answer) ? (
                           <>
                             <button
                               onClick={() => handleAction(q.id, 'approve')}
@@ -520,7 +532,16 @@ export const QuestionnairePage: React.FC = () => {
                               <span>Reject AI Answer</span>
                             </button>
                           </>
-                        )}
+                        ) : ans && ans.verification_status === 'Pending Verification' ? (
+                          <button
+                            onClick={() => handleAction(q.id, 'approve')}
+                            disabled={busyId === q.id}
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-3.5 py-2 font-semibold text-white hover:bg-emerald-800 cursor-pointer"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            <span>Re-Approve Answer</span>
+                          </button>
+                        ) : null}
 
                         <button
                           onClick={() =>

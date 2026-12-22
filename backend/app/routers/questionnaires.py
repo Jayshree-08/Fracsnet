@@ -256,6 +256,16 @@ def update_question_answer(
             ans.answer_text = ans.ai_generated_answer
         if not ans.answer_text or len(ans.answer_text.strip()) < 5:
             raise HTTPException(status_code=400, detail="Cannot approve an empty answer.")
+        # Prevent silent success when approving an answer that still directly contradicts
+        # uploaded debt/liability evidence — require the user to reconcile/edit the text first.
+        from ..models import ExtractedEvidence
+        evs = db.query(ExtractedEvidence).filter(ExtractedEvidence.question_id == q.id).all()
+        conflict = orchestrator.validation_agent._detect_answer_evidence_conflict(ans, evs)
+        if conflict:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Cannot approve conflicting answer yet: {conflict}",
+            )
         ans.verification_status = "Verified"
         log_msg = f"Verified answer for {q.question_code}."
     elif action == "reject":
