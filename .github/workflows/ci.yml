@@ -35,7 +35,7 @@ jobs:
           SECRET_KEY: ci-test-secret-key-for-automated-testing-only-32chars
           DATABASE_URL: sqlite:///./test_ci.db
           LLM_PROVIDER: demo
-        run: pytest -v
+        run: python -m pytest -v
 
   frontend:
     name: Frontend Build & Lint
