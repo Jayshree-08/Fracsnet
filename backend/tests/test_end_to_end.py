@@ -312,17 +312,47 @@ def test_multiformat_parsing_and_na_scoring_exclusion(client: TestClient):
     score_after = client.get("/api/assessment/score", headers=headers).json()["latest"]
     assert score_after["total_applicable_weight"] < score_before["total_applicable_weight"]
 
-    # Custom question
-    custom_res = client.post(
+    # Company owner cannot add custom questions (advisor/admin only)
+    custom_payload = {
+        "text": "Are AI training data licenses documented for model outputs?",
+        "category": "Technology and Cybersecurity",
+        "importance": "High",
+        "requirement_type": "Recommended",
+        "expected_documents": ["AI Data License Register"],
+    }
+    forbidden_res = client.post(
         "/api/questionnaires/questions",
         headers=headers,
-        json={
-            "text": "Are AI training data licenses documented for model outputs?",
-            "category": "Technology and Cybersecurity",
-            "importance": "High",
-            "requirement_type": "Recommended",
-            "expected_documents": ["AI Data License Register"],
-        },
+        json=custom_payload,
+    )
+    assert forbidden_res.status_code == 403
+
+    # Advisor role CAN add custom questions
+    from app.auth import create_access_token
+    from app.database import SessionLocal
+    from app.models import User
+
+    db = SessionLocal()
+    try:
+        owner = db.query(User).filter(User.email == "founder@cloudpulse.example.com").first()
+        advisor = User(
+            email="advisor.ukfactory@example.com",
+            full_name="UK Advisor",
+            hashed_password=owner.hashed_password,
+            role="advisor",
+            company_id=owner.company_id,
+        )
+        db.add(advisor)
+        db.commit()
+        db.refresh(advisor)
+        adv_token = create_access_token({"sub": str(advisor.id), "email": advisor.email})
+    finally:
+        db.close()
+
+    custom_res = client.post(
+        "/api/questionnaires/questions",
+        headers={"Authorization": f"Bearer {adv_token}"},
+        json=custom_payload,
     )
     assert custom_res.status_code == 201
     assert custom_res.json()["question_code"] == "CUS-001"

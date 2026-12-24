@@ -105,6 +105,11 @@ def add_custom_question(
     current_user: User = Depends(require_company_user),
     db: Session = Depends(get_db),
 ):
+    if current_user.role not in ("advisor", "admin"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only advisors or platform admins can add custom due diligence questions.",
+        )
     company, assessment = _get_active_company_assessment(db, current_user.company_id)
     questionnaire = (
         db.query(Questionnaire)
@@ -125,7 +130,7 @@ def add_custom_question(
         question_code=code,
         text=payload.text.strip(),
         category=payload.category,
-        description=payload.description.strip() or "Custom due diligence requirement added by user.",
+        description=payload.description.strip() or "Custom due diligence requirement added by advisor.",
         importance=payload.importance,
         requirement_type=payload.requirement_type,
         applicable=True,

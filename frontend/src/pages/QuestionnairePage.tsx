@@ -28,7 +28,8 @@ const CATEGORIES = [
 ];
 
 export const QuestionnairePage: React.FC = () => {
-  const { refreshDashboard } = useAuth();
+  const { user, refreshDashboard } = useAuth();
+  const canAddCustomQuestion = user?.role === 'advisor' || user?.role === 'admin';
   const [questionnaire, setQuestionnaire] = useState<Questionnaire | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -234,15 +235,17 @@ export const QuestionnairePage: React.FC = () => {
             <h1 className="text-xl font-bold text-[#1F241D]">Due Diligence Questionnaire</h1>
             <p className="mt-1 text-xs text-[#5B6355]">{questionnaire.customization_summary}</p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={() => setShowAddModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD4BE] bg-white px-3.5 py-2 text-xs font-semibold text-[#3B4A2B] hover:bg-[#EEF2E8] cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Add Custom Question</span>
-            </button>
-          </div>
+          {canAddCustomQuestion && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={() => setShowAddModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD4BE] bg-white px-3.5 py-2 text-xs font-semibold text-[#3B4A2B] hover:bg-[#EEF2E8] cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add Custom Question</span>
+              </button>
+            </div>
+          )}
         </div>
 
         <p className="mt-3 text-[11px] text-[#5B6355]">
@@ -583,8 +586,8 @@ export const QuestionnairePage: React.FC = () => {
         })}
       </div>
 
-      {/* Add Custom Question Modal */}
-      {showAddModal && (
+      {/* Add Custom Question Modal (Advisors / Admins only) */}
+      {canAddCustomQuestion && showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-lg rounded-2xl border border-[#DCE1D5] bg-white p-6 shadow-xl">
             <div className="flex items-center justify-between">
