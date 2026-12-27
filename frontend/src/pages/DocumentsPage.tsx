@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  CheckCircle2,
   Eye,
   FileText,
+  Loader2,
   RefreshCw,
   Replace,
   Trash2,
@@ -31,13 +33,30 @@ export const DocumentsPage: React.FC = () => {
   const [docIntel, setDocIntel] = useState<any>(null);
   const [selectedDoc, setSelectedDoc] = useState<DocumentDetail | null>(null);
   const [category, setCategory] = useState('Financial');
+  const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [uploadStage, setUploadStage] = useState<'idle' | 'uploading' | 'queued' | 'analyzing'>('idle');
+  const [uploadSummary, setUploadSummary] = useState<string>('');
+  const [uploadElapsed, setUploadElapsed] = useState<number>(0);
   const [analyzingAll, setAnalyzingAll] = useState(false);
+  const [analyzingDocId, setAnalyzingDocId] = useState<number | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
   const [replaceTargetId, setReplaceTargetId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!uploading) {
+      setUploadElapsed(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setUploadElapsed((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [uploading]);
 
   const loadAll = useCallback(async () => {
     try {
@@ -49,7 +68,9 @@ export const DocumentsPage: React.FC = () => {
       setMissingDocs(missing.missing_documents || []);
       setDocIntel(missing.document_intelligence || null);
     } catch (e: any) {
-      setError(e.message);
+      setError(e.message || 'Failed to load documents.');
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -58,11 +79,17 @@ export const DocumentsPage: React.FC = () => {
   }, [loadAll]);
 
   const handleFiles = async (fileList: FileList | null) => {
-    if (!fileList || fileList.length === 0) return;
+    if (!fileList || fileList.length === 0 || uploading) return;
+    const files = Array.from(fileList);
     setError(null);
+    setNotice(null);
     setUploading(true);
+    setUploadStage('uploading');
+    setUploadSummary(
+      files.length === 1 ? files[0].name : `${files.length} files selected`
+    );
     try {
-      const uploaded = await api.uploadDocuments(Array.from(fileList), category, true, true);
+      const uploaded = await api.uploadDocuments(files, category, true, true);
       await loadAll();
 
       // Poll while background analysis completes (prevents gateway timeouts in Live AI Mode)
@@ -71,24 +98,51 @@ export const DocumentsPage: React.FC = () => {
       );
       if (needsPoll) {
         const pendingIds = new Set(uploaded.map((d: any) => d.id));
+        const hasProcessing = uploaded.some((d: any) => d.processing_status === 'Processing');
+        setUploadStage(hasProcessing ? 'analyzing' : 'queued');
+
+        let stillBusy = true;
         for (let attempt = 0; attempt < 45; attempt++) {
           await new Promise((res) => setTimeout(res, 2000));
           const latestDocs = await api.listDocuments();
           setDocs(latestDocs);
-          const stillBusy = latestDocs.some(
+          const pendingDocs = latestDocs.filter(
             (d: any) =>
               pendingIds.has(d.id) &&
               (d.processing_status === 'Queued' || d.processing_status === 'Processing')
           );
-          if (!stillBusy) break;
+          if (pendingDocs.length === 0) {
+            stillBusy = false;
+            break;
+          }
+          setUploadStage(
+            pendingDocs.some((d: any) => d.processing_status === 'Processing')
+              ? 'analyzing'
+              : 'queued'
+          );
         }
         await loadAll();
+        if (stillBusy) {
+          setNotice(
+            'Your document(s) were uploaded and are still being analyzed in the background. Click Re-Analyze All or refresh this page in a moment.'
+          );
+        } else {
+          setNotice(
+            `Finished uploading and analyzing ${files.length === 1 ? files[0].name : `${files.length} documents`}.`
+          );
+        }
+      } else {
+        setNotice(
+          `Uploaded and processed ${files.length === 1 ? files[0].name : `${files.length} documents`}.`
+        );
       }
       await refreshDashboard();
     } catch (e: any) {
       setError(e.message || 'Upload failed.');
     } finally {
       setUploading(false);
+      setUploadStage('idle');
+      setUploadSummary('');
     }
   };
 
@@ -102,6 +156,9 @@ export const DocumentsPage: React.FC = () => {
   };
 
   const handleAnalyzeOne = async (id: number) => {
+    setError(null);
+    setNotice(null);
+    setAnalyzingDocId(id);
     try {
       await api.analyzeDocument(id);
       await loadAll();
@@ -111,6 +168,8 @@ export const DocumentsPage: React.FC = () => {
       await refreshDashboard();
     } catch (e: any) {
       setError(e.message);
+    } finally {
+      setAnalyzingDocId(null);
     }
   };
 
@@ -142,7 +201,11 @@ export const DocumentsPage: React.FC = () => {
   const handleReplaceFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !replaceTargetId) return;
+    setError(null);
+    setNotice(null);
     setUploading(true);
+    setUploadStage('uploading');
+    setUploadSummary(`Replacing with ${file.name}`);
     try {
       await api.replaceDocument(replaceTargetId, file);
       await loadAll();
@@ -150,14 +213,26 @@ export const DocumentsPage: React.FC = () => {
         await handlePreview(replaceTargetId);
       }
       await refreshDashboard();
+      setNotice(`Replaced document with ${file.name}.`);
     } catch (err: any) {
       setError(err.message);
     } finally {
       setUploading(false);
+      setUploadStage('idle');
+      setUploadSummary('');
       setReplaceTargetId(null);
       e.target.value = '';
     }
   };
+
+  const uploadStageTitle =
+    uploadStage === 'uploading'
+      ? 'Uploading file(s) to server...'
+      : uploadStage === 'queued'
+        ? 'Queued for Agent 2 analysis...'
+        : uploadStage === 'analyzing'
+          ? 'Analyzing document(s) & mapping evidence...'
+          : 'Drag & drop company documents here, or click to browse';
 
   return (
     <div className="space-y-6">
@@ -198,42 +273,72 @@ export const DocumentsPage: React.FC = () => {
           </div>
         )}
 
+        {notice && !error && (
+          <div className="mt-4 flex items-center gap-2 rounded-lg border border-[#CBD4BE] bg-[#EEF2E8] px-4 py-2.5 text-xs font-medium text-[#2B3620]">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#4B5D38]" />
+            <span>{notice}</span>
+          </div>
+        )}
+
         <div
           onDragOver={(e) => {
             e.preventDefault();
-            setDragActive(true);
+            if (!uploading) setDragActive(true);
           }}
           onDragLeave={() => setDragActive(false)}
           onDrop={(e) => {
             e.preventDefault();
             setDragActive(false);
-            handleFiles(e.dataTransfer.files);
+            if (!uploading) handleFiles(e.dataTransfer.files);
           }}
-          onClick={() => fileInputRef.current?.click()}
-          className={`mt-5 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-8 text-center transition ${
-            dragActive
-              ? 'border-[#3B4A2B] bg-[#EEF2E8]'
-              : 'border-[#CBD4BE] bg-[#F8F6F1] hover:border-[#4B5D38]'
+          onClick={() => {
+            if (!uploading) fileInputRef.current?.click();
+          }}
+          className={`mt-5 flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-8 text-center transition ${
+            uploading
+              ? 'cursor-wait border-[#4B5D38] bg-[#EEF2E8]'
+              : dragActive
+                ? 'cursor-pointer border-[#3B4A2B] bg-[#EEF2E8]'
+                : 'cursor-pointer border-[#CBD4BE] bg-[#F8F6F1] hover:border-[#4B5D38]'
           }`}
         >
-          <UploadCloud className="h-9 w-9 text-[#4B5D38]" />
-          <p className="mt-2.5 text-sm font-semibold text-[#1F241D]">
-            {uploading ? 'Uploading & Running Agent 2 Document Analysis...' : 'Drag & drop company documents here, or click to browse'}
-          </p>
-          <p className="mt-1 text-xs text-[#5B6355]">
-            Multiple files supported · PDF, DOCX, XLSX, CSV, TXT (up to 20 MB each)
-          </p>
+          {uploading ? (
+            <Loader2 className="h-9 w-9 animate-spin text-[#3B4A2B]" />
+          ) : (
+            <UploadCloud className="h-9 w-9 text-[#4B5D38]" />
+          )}
+          <p className="mt-2.5 text-sm font-semibold text-[#1F241D]">{uploadStageTitle}</p>
+          {uploading ? (
+            <>
+              <p className="mt-1 text-xs text-[#3B4A2B]">
+                {uploadSummary} · {uploadElapsed}s elapsed
+                {uploadElapsed >= 15 ? ' · AI analysis may take 30–60s on Live AI Mode' : ''}
+              </p>
+              <div className="mt-3 h-1.5 w-64 max-w-full overflow-hidden rounded-full bg-[#DCE1D5]">
+                <div className="h-full w-2/3 animate-pulse rounded-full bg-[#3B4A2B]" />
+              </div>
+            </>
+          ) : (
+            <p className="mt-1 text-xs text-[#5B6355]">
+              Multiple files supported · PDF, DOCX, XLSX, CSV, TXT (up to 20 MB each)
+            </p>
+          )}
           <input
             ref={fileInputRef}
             type="file"
             multiple
+            disabled={uploading}
             accept=".pdf,.docx,.xlsx,.csv,.txt"
-            onChange={(e) => handleFiles(e.target.files)}
+            onChange={(e) => {
+              handleFiles(e.target.files);
+              e.target.value = '';
+            }}
             className="hidden"
           />
           <input
             ref={replaceInputRef}
             type="file"
+            disabled={uploading}
             accept=".pdf,.docx,.xlsx,.csv,.txt"
             onChange={handleReplaceFile}
             className="hidden"
@@ -269,7 +374,12 @@ export const DocumentsPage: React.FC = () => {
           <div className="rounded-2xl border border-[#DCE1D5] bg-white p-5 shadow-xs">
             <h2 className="text-sm font-bold text-[#1F241D]">Uploaded Documents ({docs.length})</h2>
             <div className="mt-4 space-y-3">
-              {docs.length === 0 ? (
+              {loading ? (
+                <div className="flex items-center gap-2 text-xs text-[#5B6355]">
+                  <Loader2 className="h-4 w-4 animate-spin text-[#4B5D38]" />
+                  <span>Loading documents...</span>
+                </div>
+              ) : docs.length === 0 ? (
                 <p className="text-xs text-[#5B6355]">No documents uploaded yet.</p>
               ) : (
                 docs.map((d) => (
@@ -329,9 +439,13 @@ export const DocumentsPage: React.FC = () => {
                       </button>
                       <button
                         onClick={() => handleAnalyzeOne(d.id)}
-                        className="inline-flex items-center gap-1 rounded-md border border-[#CBD4BE] bg-white px-2.5 py-1 font-medium text-[#3B4A2B] hover:bg-[#EEF2E8] cursor-pointer"
+                        disabled={analyzingDocId === d.id}
+                        className="inline-flex items-center gap-1 rounded-md border border-[#CBD4BE] bg-white px-2.5 py-1 font-medium text-[#3B4A2B] hover:bg-[#EEF2E8] disabled:opacity-50 cursor-pointer"
                       >
-                        <RefreshCw className="h-3.5 w-3.5" /> Re-Analyze
+                        <RefreshCw
+                          className={`h-3.5 w-3.5 ${analyzingDocId === d.id ? 'animate-spin' : ''}`}
+                        />{' '}
+                        {analyzingDocId === d.id ? 'Analyzing...' : 'Re-Analyze'}
                       </button>
                       <button
                         onClick={() => {
@@ -364,7 +478,12 @@ export const DocumentsPage: React.FC = () => {
               </h2>
             </div>
             <div className="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1">
-              {missingDocs.length === 0 ? (
+              {loading ? (
+                <div className="flex items-center gap-2 text-xs text-[#5B6355]">
+                  <Loader2 className="h-4 w-4 animate-spin text-[#4B5D38]" />
+                  <span>Loading expected documents...</span>
+                </div>
+              ) : missingDocs.length === 0 ? (
                 <p className="text-xs text-emerald-800">All expected documents are addressed!</p>
               ) : (
                 missingDocs.map((m, idx) => (
