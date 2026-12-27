@@ -107,10 +107,12 @@ export const api = {
       body: JSON.stringify(body),
     }),
   approveAllAiAnswers: () =>
-    request<{ approved_count: number; updated_score: number }>(
-      '/api/questionnaires/approve-all-ai',
-      { method: 'POST' }
-    ),
+    request<{
+      approved_count: number;
+      skipped_count?: number;
+      skipped?: Array<{ question_code: string; reason: string }>;
+      updated_score: number;
+    }>('/api/questionnaires/approve-all-ai', { method: 'POST' }),
 
   // Documents
   uploadDocuments: (files: File[], category: string, autoAnalyze = true, asyncProcess = true) => {

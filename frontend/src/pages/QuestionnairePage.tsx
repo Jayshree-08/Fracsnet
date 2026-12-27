@@ -36,6 +36,8 @@ export const QuestionnairePage: React.FC = () => {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [approvingAll, setApprovingAll] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   // Filters
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
@@ -116,9 +118,10 @@ export const QuestionnairePage: React.FC = () => {
           : prev
       );
       setShowNaInput((prev) => ({ ...prev, [qId]: false }));
+      setActionError(null);
       await refreshDashboard();
     } catch (e: any) {
-      alert(e.message || 'Failed to update answer.');
+      setActionError(e.message || 'Failed to update answer.');
     } finally {
       setBusyId(null);
     }
@@ -126,6 +129,7 @@ export const QuestionnairePage: React.FC = () => {
 
   const handleAddCustom = async (e: React.FormEvent) => {
     e.preventDefault();
+    setActionError(null);
     try {
       await api.addCustomQuestion({
         ...customForm,
@@ -145,8 +149,9 @@ export const QuestionnairePage: React.FC = () => {
       });
       await loadQuestionnaire();
       await refreshDashboard();
+      setActionNotice('Custom question added to this assessment.');
     } catch (err: any) {
-      alert(err.message);
+      setActionError(err.message || 'Failed to add custom question.');
     }
   };
 
@@ -156,13 +161,26 @@ export const QuestionnairePage: React.FC = () => {
     const nrCount = questions.filter((q) => q.status === 'Needs Review').length;
     if (nrCount === 0) return;
     if (!confirm(`Verify and approve all ${nrCount} AI-extracted answers?`)) return;
+    setActionError(null);
+    setActionNotice(null);
     setApprovingAll(true);
     try {
-      await api.approveAllAiAnswers();
+      const res = await api.approveAllAiAnswers();
       await loadQuestionnaire();
       await refreshDashboard();
+      const skippedCount = res.skipped_count || 0;
+      if (skippedCount > 0) {
+        const codes = (res.skipped || []).map((s) => s.question_code).join(', ');
+        setActionNotice(
+          `Verified ${res.approved_count} answer(s). Skipped ${skippedCount} item(s) requiring manual review (${codes || 'conflicting or incomplete evidence'}). Readiness score: ${res.updated_score}%.`
+        );
+      } else {
+        setActionNotice(
+          `Verified ${res.approved_count} AI-extracted answer(s). Readiness score: ${res.updated_score}%.`
+        );
+      }
     } catch (e: any) {
-      alert(e.message || 'Failed to approve answers.');
+      setActionError(e.message || 'Failed to approve answers.');
     } finally {
       setApprovingAll(false);
     }
@@ -257,6 +275,34 @@ export const QuestionnairePage: React.FC = () => {
         <p className="mt-3 text-[11px] text-[#5B6355]">
           This scope is fixed for this assessment so completed answers and evidence stay attached. Start a new assessment to generate a different scope.
         </p>
+
+        {actionError && (
+          <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-medium text-red-800">
+            <span>{actionError}</span>
+            <button
+              type="button"
+              onClick={() => setActionError(null)}
+              className="text-red-700 hover:text-red-900 cursor-pointer"
+              aria-label="Dismiss error"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {actionNotice && !actionError && (
+          <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-[#CBD4BE] bg-[#EEF2E8] px-3.5 py-2 text-xs font-medium text-[#2B3620]">
+            <span>{actionNotice}</span>
+            <button
+              type="button"
+              onClick={() => setActionNotice(null)}
+              className="text-[#3B4A2B] hover:text-[#1F241D] cursor-pointer"
+              aria-label="Dismiss notice"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
 
         <div className="mt-5">
           <div className="mb-1.5 flex items-center justify-between text-xs">
