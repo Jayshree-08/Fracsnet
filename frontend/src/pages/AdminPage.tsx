@@ -19,6 +19,7 @@ export const AdminPage: React.FC = () => {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<AdminTab>('companies');
+  const [actionError, setActionError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [selectedCompany, setSelectedCompany] = useState<any>(null);
   const [loadingCompany, setLoadingCompany] = useState(false);
@@ -61,13 +62,14 @@ export const AdminPage: React.FC = () => {
       : undefined;
     if (is_verified_partner && !verification_evidence) return;
     try {
+      setActionError(null);
       await api.updateAdminExpertVerification(expert.id, {
         is_verified_partner,
         verification_evidence: verification_evidence || undefined,
       });
       await loadOverview();
     } catch (err: any) {
-      alert(err.message || 'Could not update adviser verification.');
+      setActionError(err.message || 'Could not update adviser verification.');
     }
   };
 
@@ -189,6 +191,12 @@ export const AdminPage: React.FC = () => {
           ))}
         </div>
       </div>
+
+      {actionError && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-800">
+          {actionError}
+        </div>
+      )}
 
       {/* TAB 1: ALL COMPANIES */}
       {tab === 'companies' && (

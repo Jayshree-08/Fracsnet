@@ -36,6 +36,7 @@ export const DealIntelligencePage: React.FC = () => {
   const [tab, setTab] = useState<TabKey>('valuation');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const [targetRaise, setTargetRaise] = useState<string>('');
   const [expectedVal, setExpectedVal] = useState<string>('');
@@ -74,6 +75,7 @@ export const DealIntelligencePage: React.FC = () => {
 
   const handleSaveFundingPlan = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaveError(null);
     setSaving(true);
     try {
       const updated = await api.updateFundingPlan({
@@ -86,7 +88,7 @@ export const DealIntelligencePage: React.FC = () => {
       setData(updated);
       await refreshDashboard();
     } catch (err: any) {
-      alert(err.message || 'Failed to save plan.');
+      setSaveError(err.message || 'Failed to save plan.');
     } finally {
       setSaving(false);
     }
@@ -133,6 +135,12 @@ export const DealIntelligencePage: React.FC = () => {
             </span>
           </div>
         </div>
+
+        {saveError && (
+          <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-800">
+            {saveError}
+          </div>
+        )}
 
         <div className="mt-5 flex flex-wrap gap-2">
           {[

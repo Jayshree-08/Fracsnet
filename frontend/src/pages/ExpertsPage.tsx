@@ -74,7 +74,7 @@ export const ExpertsPage: React.FC = () => {
       await loadData();
       await refreshDashboard();
     } catch (err: any) {
-      alert(err.message);
+      setError(err.message || 'Failed to submit consultation request.');
     } finally {
       setSubmitting(false);
     }

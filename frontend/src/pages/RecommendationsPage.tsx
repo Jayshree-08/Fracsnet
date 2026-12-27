@@ -11,6 +11,7 @@ export const RecommendationsPage: React.FC = () => {
   const [priorityFilter, setPriorityFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const loadRecommendations = useCallback(async () => {
     setLoading(true);
@@ -30,12 +31,13 @@ export const RecommendationsPage: React.FC = () => {
   }, [loadRecommendations]);
 
   const handleStatusChange = async (id: number, status: string) => {
+    setError(null);
     try {
       const updated = await api.updateRecommendationStatus(id, status);
       setItems((prev) => prev.map((r) => (r.id === id ? updated : r)));
       await refreshDashboard();
     } catch (e: any) {
-      alert(e.message);
+      setError(e.message || 'Failed to update recommendation status.');
     }
   };
 
@@ -74,6 +76,12 @@ export const RecommendationsPage: React.FC = () => {
           </select>
         </div>
       </div>
+
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-800">
+          {error}
+        </div>
+      )}
 
       {loading ? (
         <div className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border border-[#DCE1D5] bg-white p-10 text-center text-sm text-[#5B6355]">
