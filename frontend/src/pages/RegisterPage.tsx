@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ShieldCheck } from 'lucide-react';
+import { Loader2, ShieldCheck } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
@@ -88,9 +88,10 @@ export const RegisterPage: React.FC = () => {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-lg bg-[#3B4A2B] py-2.5 text-sm font-semibold text-white transition hover:bg-[#2B3620] disabled:opacity-50 cursor-pointer"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#3B4A2B] py-2.5 text-sm font-semibold text-white transition hover:bg-[#2B3620] disabled:opacity-60 cursor-pointer"
           >
-            {loading ? 'Creating account...' : 'Continue to Company Onboarding'}
+            {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+            <span>{loading ? 'Creating account...' : 'Continue to Company Onboarding'}</span>
           </button>
         </form>
 

@@ -10,6 +10,7 @@ import {
   Download,
   FileCheck2,
   Layers,
+  Loader2,
   Lock,
   Save,
   TrendingUp,
@@ -93,8 +94,9 @@ export const DealIntelligencePage: React.FC = () => {
 
   if (loading || !data) {
     return (
-      <div className="rounded-2xl border border-[#DCE1D5] bg-white p-8 text-center text-sm text-[#5B6355]">
-        Loading your company summary...
+      <div className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border border-[#DCE1D5] bg-white p-10 text-center text-sm text-[#5B6355]">
+        <Loader2 className="h-6 w-6 animate-spin text-[#3B4A2B]" />
+        <span>Loading your company summary...</span>
       </div>
     );
   }

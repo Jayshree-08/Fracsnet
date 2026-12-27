@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronUp,
   FileText,
+  Loader2,
   Plus,
   RefreshCw,
   Search,
@@ -204,7 +205,12 @@ export const QuestionnairePage: React.FC = () => {
   }, [questions]);
 
   if (loading) {
-    return <div className="p-8 text-center text-sm text-[#5B6355]">Loading customized questionnaire...</div>;
+    return (
+      <div className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border border-[#DCE1D5] bg-white p-10 text-center text-sm text-[#5B6355]">
+        <Loader2 className="h-6 w-6 animate-spin text-[#3B4A2B]" />
+        <span>Loading customized questionnaire...</span>
+      </div>
+    );
   }
 
   if (!questionnaire) {
@@ -296,7 +302,11 @@ export const QuestionnairePage: React.FC = () => {
                 disabled={approvingAll}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
               >
-                <Check className="h-3.5 w-3.5" />
+                {approvingAll ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Check className="h-3.5 w-3.5" />
+                )}
                 <span>
                   {approvingAll
                     ? 'Approving...'

@@ -48,10 +48,7 @@ export const DocumentsPage: React.FC = () => {
   const [replaceTargetId, setReplaceTargetId] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!uploading) {
-      setUploadElapsed(0);
-      return;
-    }
+    if (!uploading) return;
     const timer = window.setInterval(() => {
       setUploadElapsed((prev) => prev + 1);
     }, 1000);
@@ -83,6 +80,7 @@ export const DocumentsPage: React.FC = () => {
     const files = Array.from(fileList);
     setError(null);
     setNotice(null);
+    setUploadElapsed(0);
     setUploading(true);
     setUploadStage('uploading');
     setUploadSummary(
@@ -203,6 +201,7 @@ export const DocumentsPage: React.FC = () => {
     if (!file || !replaceTargetId) return;
     setError(null);
     setNotice(null);
+    setUploadElapsed(0);
     setUploading(true);
     setUploadStage('uploading');
     setUploadSummary(`Replacing with ${file.name}`);

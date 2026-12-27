@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { AlertTriangle, RefreshCw, Loader2 } from 'lucide-react';
 import { api } from '../api/client';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
@@ -130,7 +130,10 @@ export const GapAnalysisPage: React.FC = () => {
 
       {/* Gap Cards */}
       {loading ? (
-        <div className="p-8 text-center text-sm text-[#5B6355]">Analyzing compliance & evidence gaps...</div>
+        <div className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border border-[#DCE1D5] bg-white p-10 text-center text-sm text-[#5B6355]">
+          <Loader2 className="h-6 w-6 animate-spin text-[#3B4A2B]" />
+          <span>Analyzing compliance & evidence gaps...</span>
+        </div>
       ) : gaps.length === 0 ? (
         <div className="rounded-2xl border border-[#DCE1D5] bg-white p-8 text-center text-sm text-emerald-800">
           No gaps match the current filters!

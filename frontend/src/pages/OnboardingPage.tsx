@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Building2, CheckCircle2, FileCheck2, ShieldCheck } from 'lucide-react';
+import { Building2, CheckCircle2, FileCheck2, Loader2, ShieldCheck } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
@@ -370,9 +370,14 @@ export const OnboardingPage: React.FC = () => {
                   type="button"
                   onClick={handleComplete}
                   disabled={submitting}
-                  className="rounded-lg bg-[#3B4A2B] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#2B3620] disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#3B4A2B] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#2B3620] disabled:opacity-60 cursor-pointer"
                 >
-                  {submitting ? 'Generating Tailored Questionnaire...' : 'Complete Onboarding & Generate Questionnaire'}
+                  {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                  <span>
+                    {submitting
+                      ? 'Generating Tailored Questionnaire...'
+                      : 'Complete Onboarding & Generate Questionnaire'}
+                  </span>
                 </button>
               </div>
             </div>

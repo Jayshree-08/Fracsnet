@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, ClipboardCheck } from 'lucide-react';
+import { CheckCircle2, ClipboardCheck, Loader2 } from 'lucide-react';
 import { api } from '../api/client';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
@@ -76,7 +76,10 @@ export const RecommendationsPage: React.FC = () => {
       </div>
 
       {loading ? (
-        <div className="p-8 text-center text-sm text-[#5B6355]">Loading action roadmap...</div>
+        <div className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border border-[#DCE1D5] bg-white p-10 text-center text-sm text-[#5B6355]">
+          <Loader2 className="h-6 w-6 animate-spin text-[#3B4A2B]" />
+          <span>Loading action roadmap...</span>
+        </div>
       ) : items.length === 0 ? (
         <div className="rounded-2xl border border-[#DCE1D5] bg-white p-8 text-center text-sm text-emerald-800">
           <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-700" />
