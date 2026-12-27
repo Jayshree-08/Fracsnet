@@ -62,7 +62,7 @@ export const Layout: React.FC = () => {
   const isAdmin = user?.role === 'admin';
 
   const sidebarContent = (
-    <div className="flex h-full flex-col justify-between bg-[#2B3620] text-[#EEF2E8]">
+    <div className="flex min-h-full flex-col justify-between bg-[#2B3620] text-[#EEF2E8]">
       <div>
         <div className="flex items-center gap-3 border-b border-[#3D4C2E] px-5 py-5">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#5E7347] text-white shadow-xs">
@@ -176,8 +176,10 @@ export const Layout: React.FC = () => {
 
   return (
     <div className="flex min-h-screen bg-[#F8F6F1]">
-      {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 lg:block">{sidebarContent}</aside>
+      {/* Desktop Sidebar (fixed to viewport while main content scrolls) */}
+      <aside className="hidden w-64 shrink-0 lg:sticky lg:top-0 lg:block lg:h-screen lg:overflow-y-auto">
+        {sidebarContent}
+      </aside>
 
       {/* Mobile Drawer */}
       {mobileOpen && (

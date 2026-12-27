@@ -40,6 +40,8 @@ export const DocumentsPage: React.FC = () => {
   const [uploadElapsed, setUploadElapsed] = useState<number>(0);
   const [analyzingAll, setAnalyzingAll] = useState(false);
   const [analyzingDocId, setAnalyzingDocId] = useState<number | null>(null);
+  const [deletingDocId, setDeletingDocId] = useState<number | null>(null);
+  const [previewingDocId, setPreviewingDocId] = useState<number | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -145,11 +147,15 @@ export const DocumentsPage: React.FC = () => {
   };
 
   const handlePreview = async (id: number) => {
+    setError(null);
+    setPreviewingDocId(id);
     try {
       const detail = await api.getDocumentDetail(id);
       setSelectedDoc(detail);
     } catch (e: any) {
       setError(e.message);
+    } finally {
+      setPreviewingDocId(null);
     }
   };
 
@@ -186,13 +192,19 @@ export const DocumentsPage: React.FC = () => {
 
   const handleDelete = async (id: number) => {
     if (!confirm('Delete this document and remove its extracted evidence?')) return;
+    setError(null);
+    setNotice(null);
+    setDeletingDocId(id);
     try {
       await api.deleteDocument(id);
       if (selectedDoc?.id === id) setSelectedDoc(null);
       await loadAll();
       await refreshDashboard();
+      setNotice('Document deleted and readiness score recalculated.');
     } catch (e: any) {
       setError(e.message);
+    } finally {
+      setDeletingDocId(null);
     }
   };
 
@@ -385,9 +397,11 @@ export const DocumentsPage: React.FC = () => {
                   <div
                     key={d.id}
                     className={`rounded-xl border p-4 transition ${
-                      selectedDoc?.id === d.id
-                        ? 'border-[#3B4A2B] bg-[#EEF2E8]/60'
-                        : 'border-[#E1E6DA] bg-[#FCFBF8]'
+                      deletingDocId === d.id
+                        ? 'border-red-200 bg-red-50/40 opacity-75'
+                        : selectedDoc?.id === d.id
+                          ? 'border-[#3B4A2B] bg-[#EEF2E8]/60'
+                          : 'border-[#E1E6DA] bg-[#FCFBF8]'
                     }`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -432,13 +446,19 @@ export const DocumentsPage: React.FC = () => {
                     <div className="mt-3 flex flex-wrap gap-2 text-xs">
                       <button
                         onClick={() => handlePreview(d.id)}
-                        className="inline-flex items-center gap-1 rounded-md border border-[#CBD4BE] bg-white px-2.5 py-1 font-medium text-[#3B4A2B] hover:bg-[#EEF2E8] cursor-pointer"
+                        disabled={deletingDocId === d.id || previewingDocId === d.id}
+                        className="inline-flex items-center gap-1 rounded-md border border-[#CBD4BE] bg-white px-2.5 py-1 font-medium text-[#3B4A2B] hover:bg-[#EEF2E8] disabled:opacity-50 cursor-pointer"
                       >
-                        <Eye className="h-3.5 w-3.5" /> Preview & Links
+                        {previewingDocId === d.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Eye className="h-3.5 w-3.5" />
+                        )}{' '}
+                        {previewingDocId === d.id ? 'Loading...' : 'Preview & Links'}
                       </button>
                       <button
                         onClick={() => handleAnalyzeOne(d.id)}
-                        disabled={analyzingDocId === d.id}
+                        disabled={analyzingDocId === d.id || deletingDocId === d.id}
                         className="inline-flex items-center gap-1 rounded-md border border-[#CBD4BE] bg-white px-2.5 py-1 font-medium text-[#3B4A2B] hover:bg-[#EEF2E8] disabled:opacity-50 cursor-pointer"
                       >
                         <RefreshCw
@@ -451,15 +471,22 @@ export const DocumentsPage: React.FC = () => {
                           setReplaceTargetId(d.id);
                           replaceInputRef.current?.click();
                         }}
-                        className="inline-flex items-center gap-1 rounded-md border border-[#CBD4BE] bg-white px-2.5 py-1 font-medium text-[#3B4A2B] hover:bg-[#EEF2E8] cursor-pointer"
+                        disabled={uploading || deletingDocId === d.id}
+                        className="inline-flex items-center gap-1 rounded-md border border-[#CBD4BE] bg-white px-2.5 py-1 font-medium text-[#3B4A2B] hover:bg-[#EEF2E8] disabled:opacity-50 cursor-pointer"
                       >
                         <Replace className="h-3.5 w-3.5" /> Replace
                       </button>
                       <button
                         onClick={() => handleDelete(d.id)}
-                        className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2.5 py-1 font-medium text-red-800 hover:bg-red-100 cursor-pointer"
+                        disabled={deletingDocId === d.id || analyzingDocId === d.id}
+                        className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2.5 py-1 font-medium text-red-800 hover:bg-red-100 disabled:opacity-60 cursor-pointer"
                       >
-                        <Trash2 className="h-3.5 w-3.5" /> Delete
+                        {deletingDocId === d.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-3.5 w-3.5" />
+                        )}{' '}
+                        {deletingDocId === d.id ? 'Deleting...' : 'Delete'}
                       </button>
                     </div>
                   </div>

@@ -17,10 +17,34 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-  });
+  const method = (options.method || 'GET').toUpperCase();
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+    });
+  } catch (err) {
+    // Retry safe GET requests once in case the backend is waking up from sleep
+    if (method === 'GET') {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      try {
+        res = await fetch(`${API_BASE}${path}`, {
+          ...options,
+          headers,
+        });
+      } catch {
+        throw new Error(
+          'Server is waking up or temporarily unreachable. Please wait 20–30 seconds and try again.'
+        );
+      }
+    } else {
+      throw new Error(
+        'Server is waking up or temporarily unreachable. Please wait 20–30 seconds and try again.'
+      );
+    }
+    void err;
+  }
 
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
